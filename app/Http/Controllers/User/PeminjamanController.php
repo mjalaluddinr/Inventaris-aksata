@@ -91,7 +91,6 @@ class PeminjamanController extends Controller
                     }
 
                     $loan = $user->peminjamans()->create([
-                        'kode_peminjaman' => $this->generateLoanCode(),
                         'jenis_peminjaman' => $validated['jenis_peminjaman'],
                         'keperluan' => $validated['keperluan'],
                         'tanggal_pengajuan' => now(),
@@ -156,6 +155,7 @@ class PeminjamanController extends Controller
             return response()->json([
                 'message' => 'Pengajuan peminjaman berhasil dikirim.',
                 'submitted_item_ids' => collect($validated['items'])->pluck('barang_id')->all(),
+                'redirect_url' => route('user.history'),
             ], 201);
         }
 
@@ -483,18 +483,5 @@ class PeminjamanController extends Controller
             'keterangan' => LogMutasiBarang::keteranganWithToolbox($description, $location?->toolbox_id),
             'created_at' => now(),
         ]);
-    }
-
-    private function generateLoanCode(): string
-    {
-        // ASVS 2.2.1: issue each loan a date-scoped code in the expected format.
-        $prefix = 'PJM-'.now()->format('Ymd').'-';
-        $highestSequence = Peminjaman::query()
-            ->where('kode_peminjaman', 'like', $prefix.'%')
-            ->pluck('kode_peminjaman')
-            ->map(static fn (string $code): int => (int) substr($code, strlen($prefix)))
-            ->max() ?? 0;
-
-        return $prefix.str_pad((string) ($highestSequence + 1), 3, '0', STR_PAD_LEFT);
     }
 }

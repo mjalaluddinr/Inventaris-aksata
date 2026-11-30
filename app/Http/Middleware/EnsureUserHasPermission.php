@@ -17,6 +17,7 @@ class EnsureUserHasPermission
             'admin-panel' => $user?->canAccessAdminPanel() ?? false,
             'inventory.view' => $user?->canViewInventory() ?? false,
             'inventory.manage' => $user?->canManageInventory() ?? false,
+            'inventory.usage' => $user?->canRecordUsage() ?? false,
             'loans.process' => $user?->canProcessLoans() ?? false,
             'accounts.manage' => $user?->canManageLaboranAccounts() ?? false,
             'accounts.manage-all' => $user?->canManageAllAccounts() ?? false,

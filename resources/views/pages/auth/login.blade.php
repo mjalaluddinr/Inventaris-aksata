@@ -10,6 +10,11 @@
   @fonts('poppins')
   @vite(['resources/css/app.css', 'resources/js/app.js'])
   <style>
+    .login-page--transitioning {
+      visibility: hidden;
+      pointer-events: none;
+    }
+
     @keyframes login-content-arrive {
       from {
         opacity: 0;
@@ -115,7 +120,7 @@
     }
 
     .login-forgot-link:hover iconify-icon {
-      transform: translate3d(3px, -2px, 0) rotate(45deg);
+      transform: translateX(3px);
     }
 
     .login-forgot-link:focus-visible {
@@ -136,30 +141,43 @@
     }
 
     @media (max-width: 1023px) {
-      .login-page {
-        display: block;
-        height: 100dvh;
+      body {
+        height: auto;
         min-height: 100dvh;
+        padding: 0.5rem;
         overflow-x: hidden;
         overflow-y: auto;
-        background: #00385a;
+        background: #e8f3f0;
+      }
+
+      .login-page {
+        display: block;
+        height: auto;
+        min-height: calc(100dvh - 1rem);
+        overflow: visible;
+        border-radius: 1.5rem;
+        box-shadow: 0 12px 36px rgb(0 56 90 / 15%);
+        background:
+          radial-gradient(ellipse at 50% 0%, rgb(0 177 156 / 34%), transparent 48%),
+          linear-gradient(155deg, #007f78 0%, #005760 46%, #00385a 100%);
       }
 
       .login-brand-panel {
+        display: none;
         position: absolute;
-        inset: 0;
-        min-height: 100%;
-        height: 100%;
-        justify-content: center;
-        border-radius: 0;
+        inset: 0 0 auto;
+        min-height: 0;
+        height: clamp(13rem, 34dvh, 16rem);
+        border-radius: 0 0 2rem 2rem;
       }
 
       .login-watermark {
-        top: 5%;
+        top: 1.5rem;
         left: 50%;
         font-size: clamp(5.5rem, 19vw, 7.5rem);
-        opacity: 0.38;
+        opacity: 0.3;
         transform: translateX(-50%);
+        animation: none;
       }
 
       .login-brand-content {
@@ -175,36 +193,49 @@
         inset: auto;
         z-index: 1;
         flex-direction: column;
-        justify-content: center;
-        min-height: 100dvh;
+        height: auto;
+        min-height: calc(100dvh - 1rem);
         align-items: center;
-        gap: clamp(1.5rem, 5dvh, 2.5rem);
+        justify-content: center;
+        gap: clamp(1.25rem, 4dvh, 2rem);
         overflow: visible;
-        padding: clamp(2rem, 7dvh, 4rem) 1rem 2rem;
+        padding: clamp(1.5rem, 5dvh, 2.5rem) 1.25rem 1.5rem;
       }
 
       .login-mobile-brand {
         display: flex;
+        width: min(100%, 27rem);
         flex: 0 0 auto;
+        flex-direction: column;
+        align-items: center;
         gap: 0.75rem;
+        text-align: center;
       }
 
       .login-mobile-brand h1 {
         color: #fff;
-        font-size: clamp(2.5rem, 11vw, 3.1rem);
+        font-size: clamp(1.8rem, 8vw, 2.15rem);
         font-weight: 800;
         letter-spacing: -0.045em;
         line-height: 1;
         text-shadow: 0 3px 14px rgb(0 24 48 / 38%);
       }
 
+      .login-mobile-brand p {
+        margin-top: 0.35rem;
+        color: rgb(255 255 255 / 82%);
+        font-size: 0.8rem;
+        line-height: 1.25rem;
+      }
+
       .login-mobile-brand-mark {
-        height: 3.25rem;
-        width: 3.25rem;
-        border: 1px solid rgb(255 255 255 / 45%);
-        border-radius: 1rem;
-        background: #00B19C;
-        box-shadow: 0 8px 22px rgb(0 24 48 / 25%);
+        height: 3.75rem;
+        width: 3.75rem;
+        flex: 0 0 auto;
+        border: 1px solid rgb(255 255 255 / 42%);
+        border-radius: 1.25rem;
+        background: rgb(255 255 255 / 12%);
+        box-shadow: 0 12px 30px rgb(0 24 48 / 20%);
       }
 
       .login-mobile-brand-mark img {
@@ -213,25 +244,26 @@
 
       .login-form-card {
         max-height: none;
+        margin-top: 0;
         overflow: visible;
-        border-color: rgb(255 255 255 / 82%);
-        border-top: 3px solid #00B19C;
-        border-radius: 1.5rem;
-        background: rgb(255 255 255 / 98%);
-        padding: clamp(1.35rem, 6vw, 1.75rem);
-        box-shadow: 0 24px 70px rgb(0 24 48 / 30%);
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+        padding: 0;
+        box-shadow: none;
       }
 
       .login-form-heading {
-        margin-bottom: 1.25rem;
-        border-bottom-color: #e2ece9;
+        margin-bottom: 1.75rem;
+        border-bottom: 0;
+        padding-bottom: 0;
         text-align: left;
       }
 
       .login-form-heading h2 {
         display: block;
-        color: #00385a;
-        font-size: 1.5rem;
+        color: #fff;
+        font-size: 1.9rem;
         font-weight: 750;
         letter-spacing: -0.025em;
       }
@@ -245,7 +277,13 @@
       }
 
       .login-form-heading p {
-        display: none;
+        display: block;
+        margin-top: 0.5rem;
+        color: rgb(255 255 255 / 78%);
+        font-size: 0.875rem;
+        font-weight: 400;
+        letter-spacing: 0;
+        line-height: 1.4;
       }
 
       .login-mobile-logo {
@@ -253,7 +291,30 @@
       }
 
       .login-form-fields {
-        gap: 1.1rem;
+        gap: 1.25rem;
+      }
+
+      .login-form-fields label {
+        color: rgb(255 255 255 / 92%);
+      }
+
+      .login-form-fields input::placeholder {
+        color: #688681;
+      }
+
+      .login-forgot-link {
+        color: #d3fff3;
+      }
+
+      .login-form-fields #loginBtn {
+        max-width: none;
+      }
+
+      .login-mobile-footer {
+        width: min(100%, 27rem);
+        color: rgb(255 255 255 / 68%);
+        font-size: 0.75rem;
+        text-align: center;
       }
     }
 
@@ -335,7 +396,7 @@
       animation: login-error-countdown 4000ms linear forwards;
     }
 
-    @media (max-height: 680px) {
+    @media (max-height: 680px) and (min-width: 1024px) {
       .login-form-card {
         padding-top: 1.25rem;
         padding-bottom: 1.25rem;
@@ -347,6 +408,52 @@
 
       .login-form-fields {
         gap: 1rem;
+      }
+    }
+
+    @media (max-width: 1023px) and (max-height: 620px) {
+      body {
+        padding: 0.375rem;
+      }
+
+      .login-page,
+      .login-form-section {
+        min-height: calc(100dvh - 0.75rem);
+      }
+
+      .login-form-section {
+        gap: 0.75rem;
+        padding: 0.75rem 1rem;
+      }
+
+      .login-mobile-brand {
+        gap: 0.4rem;
+      }
+
+      .login-mobile-brand-mark {
+        width: 2.75rem;
+        height: 2.75rem;
+      }
+
+      .login-mobile-brand p,
+      .login-mobile-footer {
+        display: none;
+      }
+
+      .login-mobile-brand h1 {
+        font-size: 1.55rem;
+      }
+
+      .login-form-heading {
+        margin-bottom: 1rem;
+      }
+
+      .login-form-heading h2 {
+        font-size: 1.65rem;
+      }
+
+      .login-form-fields {
+        gap: 0.75rem;
       }
     }
 
@@ -362,6 +469,12 @@
         will-change: auto !important;
       }
 
+      .login-page {
+        opacity: 1;
+        transform: none;
+        animation: none;
+      }
+
       .login-error-countdown {
         animation: none;
         transform: scaleX(1);
@@ -372,6 +485,7 @@
 
 <body class="h-dvh min-h-dvh overflow-hidden bg-white font-sans antialiased text-slate-900">
   <x-auth.session-notice />
+  <x-auth.door-transition variant="submit" />
   <main class="login-page relative isolate h-dvh min-h-dvh overflow-hidden lg:grid lg:grid-cols-2">
     <section
       class="login-brand-panel absolute inset-0 z-0 flex h-full min-h-0 flex-col justify-between overflow-hidden px-6 py-6 text-white sm:px-12 sm:py-8 lg:relative lg:inset-auto lg:z-auto lg:h-dvh lg:px-10 lg:py-7 xl:px-14"
@@ -383,8 +497,7 @@
       </div>
 
       <div class="login-brand-content mx-auto flex min-h-0 w-full max-w-xl flex-1 flex-col justify-center lg:mx-0">
-        <div class="login-hero-icon flex w-full shrink-0 items-center justify-center"
-          aria-hidden="true">
+        <div class="login-hero-icon flex w-full shrink-0 items-center justify-center" aria-hidden="true">
           <img src="{{ asset('assets/icon.svg') }}" alt="">
         </div>
         <div class="login-hero-copy">
@@ -410,11 +523,13 @@
       class="login-form-section absolute inset-0 z-10 flex h-full items-center justify-center overflow-y-auto px-4 py-4 sm:px-8 lg:relative lg:inset-auto lg:z-10 lg:h-dvh lg:px-8 lg:py-6 xl:px-12"
       aria-label="Form masuk">
       <div class="login-mobile-brand flex-col items-center lg:hidden">
-        <span class="login-mobile-brand-mark flex items-center justify-center"
-          aria-hidden="true">
+        <span class="login-mobile-brand-mark flex items-center justify-center" aria-hidden="true">
           <img src="{{ asset('assets/icon.svg') }}" alt="" class="h-9 w-9 object-contain">
         </span>
-        <h1>InvenTrack</h1>
+        <div>
+          <h1>InvenTrack</h1>
+          <p>Sistem inventaris jurusan</p>
+        </div>
       </div>
       <div
         class="login-form-card relative z-10 max-h-full w-full max-w-[27rem] overflow-y-auto rounded-[1.6rem] border border-slate-100 bg-white px-5 py-6 shadow-[0_18px_60px_rgba(0,56,90,0.12)] sm:rounded-none sm:border-0 sm:bg-transparent sm:px-8 sm:py-7 sm:shadow-none sm:backdrop-blur-none lg:max-h-[calc(100dvh-3rem)]">
@@ -423,7 +538,8 @@
             <span class="login-heading-desktop">InvenTrack</span>
             <span class="login-heading-mobile">Masuk ke akun</span>
           </h2>
-          <p class="mt-2 text-sm font-semibold tracking-[0.04em] text-[#83a4a2]">MASUK KE AKUN ANDA</p>
+          <p class="mt-2 text-sm font-semibold tracking-[0.04em] text-[#83a4a2]">Masukkan username dan password Anda.
+          </p>
         </header>
 
         @if (session('info'))
@@ -432,24 +548,26 @@
               <div x-show="visible" x-transition.opacity
                 class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 p-4"
                 @click.self="visible = false" role="presentation">
-            <section x-show="visible" x-transition
-              class="w-full max-w-lg rounded-2xl border border-amber-200 bg-gradient-to-br from-white to-amber-50 p-5 shadow-[0_24px_70px_rgba(180,83,9,0.18)] sm:p-6"
-              role="dialog" aria-modal="true" aria-labelledby="login-info-title">
-              <div class="flex items-start gap-3">
-                <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
-                  <iconify-icon icon="mdi:information-variant-circle" width="25" aria-hidden="true"></iconify-icon>
-                </span>
-                <div class="min-w-0 flex-1 pt-0.5">
-                  <p id="login-info-title" class="text-base font-extrabold text-amber-950">Informasi akun</p>
-                  <p class="mt-1 text-sm leading-6 text-amber-900">{{ session('info') }}</p>
-                </div>
-                <button type="button" @click="visible = false" aria-label="Tutup informasi"
-                  class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-amber-700/60 transition hover:bg-amber-100 hover:text-amber-900 focus:outline-none focus:ring-2 focus:ring-amber-500">
-                  <iconify-icon icon="mdi:close" width="18" aria-hidden="true"></iconify-icon>
-                </button>
+                <section x-show="visible" x-transition
+                  class="w-full max-w-lg rounded-2xl border border-amber-200 bg-gradient-to-br from-white to-amber-50 p-5 shadow-[0_24px_70px_rgba(180,83,9,0.18)] sm:p-6"
+                  role="dialog" aria-modal="true" aria-labelledby="login-info-title">
+                  <div class="flex items-start gap-3">
+                    <span
+                      class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                      <iconify-icon icon="mdi:information-variant-circle" width="25"
+                        aria-hidden="true"></iconify-icon>
+                    </span>
+                    <div class="min-w-0 flex-1 pt-0.5">
+                      <p id="login-info-title" class="text-base font-extrabold text-amber-950">Informasi akun</p>
+                      <p class="mt-1 text-sm leading-6 text-amber-900">{{ session('info') }}</p>
+                    </div>
+                    <button type="button" @click="visible = false" aria-label="Tutup informasi"
+                      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-amber-700/60 transition hover:bg-amber-100 hover:text-amber-900 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                      <iconify-icon icon="mdi:close" width="18" aria-hidden="true"></iconify-icon>
+                    </button>
+                  </div>
+                </section>
               </div>
-            </section>
-          </div>
             </template>
           </div>
         @endif
@@ -457,66 +575,70 @@
         @if ($errors->any())
           <div x-data="{ visible: true }" x-init="window.setTimeout(() => visible = false, 4000)">
             <template x-teleport="body">
-              <div x-show="visible"
-                x-transition:enter="transition ease-out duration-500"
-                x-transition:enter-start="opacity-0"
-                x-transition:enter-end="opacity-100"
-                x-transition:leave="transition ease-in duration-300"
-                x-transition:leave-start="opacity-100"
+              <div x-show="visible" x-transition:enter="transition ease-out duration-500"
+                x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
+                x-transition:leave="transition ease-in duration-300" x-transition:leave-start="opacity-100"
                 x-transition:leave-end="opacity-0"
                 class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm"
                 @click.self="visible = false" role="presentation">
-            <section x-show="visible"
-              x-transition:enter="transition ease-out duration-500"
-              x-transition:enter-start="translate-y-6 scale-95 opacity-0"
-              x-transition:enter-end="translate-y-0 scale-100 opacity-100"
-              x-transition:leave="transition ease-in duration-300"
-              x-transition:leave-start="translate-y-0 scale-100 opacity-100"
-              x-transition:leave-end="translate-y-4 scale-95 opacity-0"
-              class="relative w-full max-w-lg overflow-hidden rounded-2xl border border-rose-200 bg-gradient-to-br from-white via-rose-50 to-orange-50 p-5 shadow-[0_24px_70px_rgba(190,24,93,0.18)] sm:p-6"
-              role="dialog" aria-modal="true" aria-labelledby="login-error-title">
-              <div class="absolute inset-x-0 top-0 h-1 overflow-hidden bg-rose-100" aria-hidden="true">
-                <span class="login-error-countdown block h-full origin-left bg-gradient-to-r from-rose-500 to-orange-400"></span>
+                <section x-show="visible" x-transition:enter="transition ease-out duration-500"
+                  x-transition:enter-start="translate-y-6 scale-95 opacity-0"
+                  x-transition:enter-end="translate-y-0 scale-100 opacity-100"
+                  x-transition:leave="transition ease-in duration-300"
+                  x-transition:leave-start="translate-y-0 scale-100 opacity-100"
+                  x-transition:leave-end="translate-y-4 scale-95 opacity-0"
+                  class="relative w-full max-w-lg overflow-hidden rounded-2xl border border-rose-200 bg-gradient-to-br from-white via-rose-50 to-orange-50 p-5 shadow-[0_24px_70px_rgba(190,24,93,0.18)] sm:p-6"
+                  role="dialog" aria-modal="true" aria-labelledby="login-error-title">
+                  <div class="absolute inset-x-0 top-0 h-1 overflow-hidden bg-rose-100" aria-hidden="true">
+                    <span
+                      class="login-error-countdown block h-full origin-left bg-gradient-to-r from-rose-500 to-orange-400"></span>
+                  </div>
+                  <div class="flex items-start gap-3">
+                    <span
+                      class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+                      <iconify-icon icon="mdi:alert-circle" width="25" aria-hidden="true"></iconify-icon>
+                    </span>
+                    <div class="min-w-0 flex-1 pt-0.5">
+                      <p id="login-error-title" class="text-base font-extrabold text-rose-950">
+                        {{ $errors->has('role') ? 'Akses akun tidak tersedia' : 'Periksa username dan password' }}
+                      </p>
+                      <p class="mt-1 text-sm leading-6 text-rose-900/80">
+                        @if ($errors->has('role'))
+                          Silakan hubungi administrator untuk memastikan hak akses akun Anda.
+                        @else
+                          Informasi login belum cocok. Periksa kembali username dan password Anda.
+                        @endif
+                      </p>
+                      @if ($errors->has('role'))
+                        <ul class="mt-3 space-y-2">
+                          @foreach ($errors->get('role') as $error)
+                            <li
+                              class="flex items-start gap-2 rounded-xl border border-rose-100 bg-white/80 px-3 py-2 text-sm leading-5 text-rose-800">
+                              <iconify-icon icon="mdi:alert-circle-outline" class="mt-0.5 shrink-0" width="16"
+                                aria-hidden="true"></iconify-icon>
+                              <span>{{ $error }}</span>
+                            </li>
+                          @endforeach
+                        </ul>
+                      @endif
+                    </div>
+                    <button type="button" @click="visible = false" aria-label="Tutup pesan kesalahan"
+                      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-rose-700/60 transition hover:bg-rose-100 hover:text-rose-900 focus:outline-none focus:ring-2 focus:ring-rose-500">
+                      <iconify-icon icon="mdi:close" width="18" aria-hidden="true"></iconify-icon>
+                    </button>
+                  </div>
+                </section>
               </div>
-              <div class="flex items-start gap-3">
-                <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
-                  <iconify-icon icon="mdi:alert-circle" width="25" aria-hidden="true"></iconify-icon>
-                </span>
-                <div class="min-w-0 flex-1 pt-0.5">
-                  <p id="login-error-title" class="text-base font-extrabold text-rose-950">
-                    {{ $errors->has('role') ? 'Akses akun tidak tersedia' : 'Periksa username dan password' }}
-                  </p>
-                  <p class="mt-1 text-sm leading-6 text-rose-900/80">
-                    @if ($errors->has('role'))
-                      Silakan hubungi administrator untuk memastikan hak akses akun Anda.
-                    @else
-                      Informasi login belum cocok. Periksa kembali username dan password Anda.
-                    @endif
-                  </p>
-                  @if ($errors->has('role'))
-                    <ul class="mt-3 space-y-2">
-                      @foreach ($errors->get('role') as $error)
-                        <li class="flex items-start gap-2 rounded-xl border border-rose-100 bg-white/80 px-3 py-2 text-sm leading-5 text-rose-800">
-                          <iconify-icon icon="mdi:alert-circle-outline" class="mt-0.5 shrink-0" width="16"
-                            aria-hidden="true"></iconify-icon>
-                          <span>{{ $error }}</span>
-                        </li>
-                      @endforeach
-                    </ul>
-                  @endif
-                </div>
-                <button type="button" @click="visible = false" aria-label="Tutup pesan kesalahan"
-                  class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-rose-700/60 transition hover:bg-rose-100 hover:text-rose-900 focus:outline-none focus:ring-2 focus:ring-rose-500">
-                  <iconify-icon icon="mdi:close" width="18" aria-hidden="true"></iconify-icon>
-                </button>
-              </div>
-            </section>
-          </div>
             </template>
           </div>
         @endif
 
-        <form action="{{ route('login') }}" method="POST" class="login-form-fields space-y-4" id="loginForm">
+        <p id="loginFeedback"
+          class="hidden rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert"
+          aria-live="assertive" tabindex="-1"></p>
+
+        <form action="{{ route('login') }}" method="POST" class="login-form-fields flex flex-col gap-4"
+          id="loginForm">
           @csrf
 
           <div>
@@ -526,11 +648,12 @@
                 class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl text-slate-400 transition-colors group-focus-within:text-[#008f82]"
                 aria-hidden="true"></iconify-icon>
               <input type="text" id="username" name="username" value="{{ old('username') }}" required
-                maxlength="255" autocomplete="username" autofocus placeholder="Masukkan Username"
-                @class([
-                    'w-full rounded-xl border bg-white py-2.5 pl-11 pr-4 text-slate-900 outline-none transition placeholder:text-[#83a4a2] focus:ring-2',
-                    'border-rose-300 focus:border-rose-400 focus:ring-rose-500/10' => $errors->has('username'),
-                    'border-[#c9d8d6] focus:border-[#00a995] focus:ring-[#00a995]/10' => ! $errors->has('username'),
+                maxlength="255" autocomplete="username" placeholder="Masukkan Username" @class([
+                    'min-h-12 w-full rounded-xl border bg-white py-3 pl-11 pr-4 text-slate-900 outline-none transition placeholder:text-[#83a4a2] focus:ring-2',
+                    'border-rose-300 focus:border-rose-400 focus:ring-rose-500/10' => $errors->has(
+                        'username'),
+                    'border-[#c9d8d6] focus:border-[#00a995] focus:ring-[#00a995]/10' => !$errors->has(
+                        'username'),
                 ])
                 @if ($errors->has('username')) aria-invalid="true" aria-describedby="username-error" @endif>
             </div>
@@ -546,17 +669,19 @@
                 class="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-xl text-slate-400 transition-colors group-focus-within:text-[#008f82]"
                 aria-hidden="true"></iconify-icon>
               <input type="password" id="password" name="password" required autocomplete="current-password"
-                placeholder="Masukkan Password"
-                @class([
-                    'w-full rounded-xl border bg-white py-2.5 pl-11 pr-12 text-slate-900 outline-none transition placeholder:text-[#83a4a2] focus:ring-2',
-                    'border-rose-300 focus:border-rose-400 focus:ring-rose-500/10' => $errors->has('password'),
-                    'border-[#c9d8d6] focus:border-[#00a995] focus:ring-[#00a995]/10' => ! $errors->has('password'),
+                placeholder="Masukkan Password" @class([
+                    'min-h-12 w-full rounded-xl border bg-white py-3 pl-11 pr-14 text-slate-900 outline-none transition placeholder:text-[#83a4a2] focus:ring-2',
+                    'border-rose-300 focus:border-rose-400 focus:ring-rose-500/10' => $errors->has(
+                        'password'),
+                    'border-[#c9d8d6] focus:border-[#00a995] focus:ring-[#00a995]/10' => !$errors->has(
+                        'password'),
                 ])
                 @if ($errors->has('password')) aria-invalid="true" aria-describedby="password-error" @endif>
               <button type="button" id="togglePassword"
-                class="absolute inset-y-0 right-1 my-auto flex h-9 w-9 items-center justify-center rounded-lg text-slate-400 transition hover:text-[#00385a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#008f82] hidden"
+                class="absolute inset-y-0 right-0 my-auto flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 transition hover:text-[#00385a] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#008f82] hidden"
                 aria-label="Tampilkan password">
-                <iconify-icon icon="mdi:eye-outline" id="eyeIcon" class="text-xl" aria-hidden="true"></iconify-icon>
+                <iconify-icon icon="mdi:eye-outline" id="eyeIcon" class="text-xl"
+                  aria-hidden="true"></iconify-icon>
               </button>
             </div>
             @error('password')
@@ -564,23 +689,25 @@
             @enderror
           </div>
 
-          <div class="flex justify-end">
+          {{-- <div class="flex justify-end">
             <a href="{{ route('password.request') }}" id="forgotPasswordLink"
-              class="login-forgot-link inline-flex items-center gap-1.5 py-1 text-sm font-semibold text-[#007f78] transition-colors duration-200 hover:text-[#005d54]">
+              class="login-forgot-link inline-flex min-h-11 items-center gap-1.5 py-2 text-sm font-semibold text-[#007f78] transition-colors duration-200 hover:text-[#005d54]">
               Lupa password?
-              <iconify-icon icon="mdi:arrow-up-right" aria-hidden="true"></iconify-icon>
+              <iconify-icon icon="mdi:arrow-right" aria-hidden="true"></iconify-icon>
             </a>
-          </div>
+          </div> --}}
 
           <button type="submit" id="loginBtn" aria-busy="false"
-            class="relative mx-auto flex w-full max-w-44 items-center justify-center rounded-lg bg-[#00d9a1] px-4 py-2.5 text-sm font-bold uppercase text-[#003f38] shadow-[0_3px_8px_rgba(0,63,56,0.2)] transition hover:bg-[#00c894] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00385a] disabled:cursor-wait disabled:opacity-70">
+            class="relative mx-auto flex min-h-4 w-full max-w-none items-center justify-center gap-2 rounded-lg bg-[#00d9a1] px-2 py-2 text-lg font-bold text-[#003f38] shadow-[0_3px_8px_rgba(0,63,56,0.2)] transition hover:bg-[#00c894] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00385a] disabled:cursor-wait disabled:opacity-70 sm:max-w-44">
             <span class="btn-text">Masuk</span>
-            <span class="spinner absolute left-1/2 top-1/2 hidden h-5 w-5 -translate-x-1/2 -translate-y-1/2 animate-spin rounded-full border-2 border-[#003f38]/25 border-t-[#003f38]"
-              aria-hidden="true"></span>
-            <span class="sr-only spinner-label hidden">Sedang masuk...</span>
+            <iconify-icon id="loginSpinner" icon="mdi:loading" class="hidden animate-spin text-base"
+              aria-hidden="true"></iconify-icon>
           </button>
         </form>
       </div>
+      <footer class="login-mobile-footer lg:hidden">
+        © {{ date('Y') }} InvenTrack · Sistem Inventaris Jurusan
+      </footer>
     </section>
   </main>
 
@@ -613,20 +740,101 @@
 
     const loginForm = document.getElementById('loginForm');
     const loginBtn = document.getElementById('loginBtn');
-
+    const loginFeedback = document.getElementById('loginFeedback');
+    const loginButtonText = loginBtn.querySelector('.btn-text');
+    const loginSpinner = document.getElementById('loginSpinner');
     let loginTransitionStarted = false;
 
-    loginForm.addEventListener('submit', () => {
-      if (loginTransitionStarted) return;
-      loginTransitionStarted = true;
+    loginForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (loginTransitionStarted || loginBtn.disabled) return;
 
       loginBtn.disabled = true;
       loginBtn.setAttribute('aria-busy', 'true');
-      loginBtn.querySelector('.btn-text').classList.add('invisible');
-      loginBtn.querySelector('.spinner').classList.remove('hidden');
-      loginBtn.querySelector('.spinner-label').classList.remove('hidden');
-    });
+      loginSpinner.classList.remove('hidden');
+      loginFeedback.textContent = '';
+      loginFeedback.classList.add('hidden');
 
+      try {
+        const response = await fetch(loginForm.action, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          body: new FormData(loginForm),
+          credentials: 'same-origin',
+        });
+        let responseData;
+
+        try {
+          responseData = await response.json();
+        } catch {
+          throw new Error('Respons login tidak dapat diproses. Silakan coba lagi.');
+        }
+
+        if (!response.ok) {
+          const validationErrors = responseData.errors && typeof responseData.errors === 'object' ?
+            Object.values(responseData.errors).flat() : [];
+          const firstValidationError = validationErrors.find((message) => typeof message === 'string');
+
+          throw new Error(firstValidationError || responseData.message || 'Login gagal. Silakan coba lagi.');
+        }
+
+        if (typeof responseData.redirect_url !== 'string') {
+          throw new Error('Tujuan login tidak tersedia. Silakan coba lagi.');
+        }
+
+        const redirectUrl = new URL(responseData.redirect_url, window.location.origin);
+        if (redirectUrl.origin !== window.location.origin) {
+          throw new Error('Tujuan login tidak valid. Silakan coba lagi.');
+        }
+
+        loginTransitionStarted = true;
+
+        const loginPage = document.querySelector('.login-page');
+        const submitTransition = document.querySelector('.login-door-transition--submit');
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        if (!submitTransition || reducedMotion) {
+          window.location.assign(redirectUrl.href);
+          return;
+        }
+
+        loginPage?.setAttribute('inert', '');
+        loginPage?.classList.add('login-page--transitioning');
+        const leftDoor = submitTransition.querySelector('.login-door-panel--left');
+        submitTransition.classList.add('is-active');
+        submitTransition.removeAttribute('aria-hidden');
+
+        let redirected = false;
+        const redirectAfterOpening = () => {
+          if (redirected) return;
+          redirected = true;
+          window.location.assign(redirectUrl.href);
+        };
+
+        leftDoor?.addEventListener('animationend', (animationEvent) => {
+          if (animationEvent.target === leftDoor && animationEvent.animationName === 'login-door-open-left') {
+            redirectAfterOpening();
+          }
+        }, {
+          once: true
+        });
+
+        window.setTimeout(redirectAfterOpening, 4100);
+      } catch (error) {
+        loginBtn.disabled = false;
+        loginBtn.setAttribute('aria-busy', 'false');
+        loginButtonText.textContent = 'Masuk';
+        loginSpinner.classList.add('hidden');
+        loginFeedback.textContent = error instanceof TypeError ?
+          'Koneksi ke server terputus. Periksa jaringan, lalu coba lagi.' :
+          error instanceof Error ? error.message : 'Login gagal. Silakan coba lagi.';
+        loginFeedback.classList.remove('hidden');
+        loginFeedback.focus();
+      }
+    });
   </script>
 </body>
 

@@ -1,4 +1,4 @@
-<x-layout.admin title="Rak Penyimpanan - InvenTrack" headerTitle="Rak Penyimpanan"
+<x-layout.admin title="Lemari Penyimpanan - InvenTrack" headerTitle="Lemari Penyimpanan"
   headerDescription="Kelola lemari penyimpanan per ruangan.">
   <meta name="csrf-token" content="{{ csrf_token() }}">
 
@@ -15,13 +15,13 @@
     }
 
     .rak-primary-button {
-      background: #00b19c;
-      border: 1px solid #009f91;
-      color: #fff;
+      background: #00E39A;
+      border: 1px solid #00E39A;
+      color: #003F38;
     }
 
     .rak-primary-button:hover {
-      background: #009a87;
+      background: #00CD89;
     }
 
     .rak-modal-backdrop {
@@ -145,9 +145,9 @@
       },
       normalizeLemariMessage(message) {
           return message
-              .replace(/^Lemari\/Rak berhasil ditambahkan\.$/i, 'Lemari berhasil ditambahkan.')
-              .replace(/^Lemari\/Rak berhasil diperbarui\.$/i, 'Lemari berhasil diperbarui.')
-              .replace(/^Lemari\/Rak berhasil dihapus\.$/i, 'Lemari berhasil dihapus.');
+              .replace(/^Lemari berhasil ditambahkan\.$/i, 'Lemari berhasil ditambahkan.')
+              .replace(/^Lemari berhasil diperbarui\.$/i, 'Lemari berhasil diperbarui.')
+              .replace(/^Lemari berhasil dihapus\.$/i, 'Lemari berhasil dihapus.');
       },
 
       async submitLemari(event) { await this.sendCrudRequest(event.target); },
@@ -174,6 +174,9 @@
               const validationMessage = responseDocument.querySelector('[data-lemari-validation]')?.dataset.lemariValidation;
               const successMessage = responseDocument.querySelector('[data-lemari-success]')?.dataset.lemariSuccess;
               const errorMessage = responseDocument.querySelector('[data-lemari-error]')?.dataset.lemariError;
+              const lemariIndexPath = new URL(this.resultsUrl, window.location.href).pathname;
+              const redirectedToLemariIndex = response.redirected &&
+                  new URL(response.url, window.location.href).pathname === lemariIndexPath;
 
               if (validationMessage) {
                   this.openModal = false;
@@ -182,7 +185,7 @@
                   this.notifyFeedback();
                   return false;
               }
-              if (!response.ok) { throw new Error('Permintaan tidak berhasil.'); }
+              if (!response.ok && !redirectedToLemariIndex) { throw new Error('Permintaan tidak berhasil.'); }
               if (errorMessage) {
                   this.openModal = false;
                   this.feedbackType = 'error';
@@ -190,18 +193,26 @@
                   this.notifyFeedback();
                   return false;
               }
-              if (!successMessage) { throw new Error('Server tidak mengirim konfirmasi penyimpanan.'); }
+              const confirmedSuccess = successMessage ||
+                  (redirectedToLemariIndex ? `Lemari berhasil ${lemariAction}.` : '');
+              if (!confirmedSuccess) { throw new Error('Server tidak mengirim konfirmasi penyimpanan.'); }
               this.openModal = false;
               this.feedbackLemariName = lemariName;
               this.feedbackLemariAction = lemariAction;
-              this.feedbackMessage = this.normalizeLemariMessage(successMessage);
+              this.feedbackMessage = this.normalizeLemariMessage(confirmedSuccess);
               this.notifyFeedback();
-              await this.filterLemari();
+              try {
+                  await this.filterLemari();
+              } catch (refreshError) {
+                  console.error('Daftar lemari berhasil diperbarui, tetapi gagal ditampilkan ulang.', refreshError);
+              }
               return true;
           } catch (error) {
               this.openModal = false;
               this.feedbackType = 'error';
-              this.feedbackMessage = error.message || 'Terjadi kesalahan saat menyimpan.';
+              this.feedbackMessage = error instanceof TypeError
+                  ? 'Tidak dapat menghubungkan ke server. Periksa koneksi lalu coba lagi.'
+                  : (error.message || 'Terjadi kesalahan saat menyimpan.');
               this.notifyFeedback();
               return false;
           } finally { this.formBusy = false; }
@@ -241,10 +252,10 @@
       },
       searchLemari() {
           const rows = Array.from(this.$refs.lemariResults.querySelectorAll('tr[data-searchable]'));
-          const query = this.searchQuery.trim().toLocaleLowerCase();
+          const searchTerms = this.searchQuery.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
           rows.forEach(row => row.hidden = false);
           const matchingRows = rows.filter(row =>
-              (row.dataset.searchable || '').includes(query) &&
+              searchTerms.every(term => (row.dataset.searchable || '').toLocaleLowerCase().includes(term)) &&
               (!this.filterRuangan || row.dataset.ruanganId === this.filterRuangan)
           );
 
@@ -327,15 +338,15 @@
         @if (auth()->user()?->canManageInventory())
           <div class="flex flex-wrap gap-2">
             <button type="button" @click="createLemari()"
-              class="rak-primary-button inline-flex items-center gap-2 rounded-lg border border-[#009F91] bg-sidebar-start px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#009a87] focus:outline-none focus:ring-2 focus:ring-sidebar-start focus:ring-offset-2">
-              <iconify-icon icon="mdi:archive-plus-outline" width="18" aria-hidden="true"></iconify-icon> Tambah
+              class="rak-primary-button inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm transition focus:outline-none focus:ring-2 focus:ring-[#00E39A] focus:ring-offset-2">
+              <span class="text-base font-bold leading-none" aria-hidden="true">+</span> Tambah
               Lemari
             </button>
           </div>
         @endif
         <div class="flex min-w-0 flex-col gap-3 sm:ml-auto sm:flex-row sm:items-center">
           <select x-model="filterRuangan" @change="filterLemari()"
-            class="w-fit max-w-full min-w-0 rounded-lg border border-slate-300 bg-white py-2 pl-3 pr-8 text-sm text-slate-800 shadow-sm focus:border-[#08A9D6] focus:outline-none focus:ring-2 focus:ring-[#08A9D6]/20 sm:shrink-0">
+            class="w-fit min-w-[7.5rem] max-w-full [field-sizing:content] rounded-lg border border-[#75BFAF] bg-transparent py-2 pl-3 pr-8 text-sm text-slate-800 shadow-sm focus:border-[#008b7a] focus:outline-none focus:ring-2 focus:ring-[#008b7a]/20 sm:shrink-0">
             <option value="">Semua Ruangan</option>
             @foreach ($ruangans as $r)
               <option value="{{ $r->ruangan_id }}">{{ $r->nama_ruangan }}</option>
@@ -344,8 +355,8 @@
           <label class="rak-search relative block w-full min-w-0 sm:w-72 sm:flex-1">
             <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center"><iconify-icon
                 icon="mdi:magnify" width="17" class="block text-slate-400"></iconify-icon></span>
-            <input type="search" name="search" x-model="searchQuery" @input="searchLemari()" placeholder="Cari Rak..."
-              class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm leading-5 text-slate-800 shadow-sm placeholder:text-slate-400 focus:border-[#08A9D6] focus:outline-none focus:ring-2 focus:ring-[#08A9D6]/20">
+            <input type="search" name="search" x-model="searchQuery" @input="searchLemari()" placeholder="Cari Lemari..."
+              class="w-full rounded-lg border border-slate-300 bg-transparent py-2 pl-9 pr-3 text-sm leading-5 text-slate-800 shadow-sm placeholder:text-slate-400 focus:border-[#08A9D6] focus:outline-none focus:ring-2 focus:ring-[#08A9D6]/20">
           </label>
         </div>
       </div>
@@ -379,7 +390,7 @@
                 </thead>
                 <tbody class="divide-y divide-[#E7EFED] bg-white">
                   @forelse ($lemaris as $lemari)
-                    <tr data-searchable="{{ strtolower($lemari->kode_lemari . ' ' . $lemari->nama_lemari) }}"
+                    <tr data-searchable="{{ strtolower($lemari->kode_lemari . ' ' . $lemari->nama_lemari . ' ' . ($lemari->keterangan ?? '') . ' ' . ($lemari->ruangan?->kode_ruangan ?? '') . ' ' . ($lemari->ruangan?->nama_ruangan ?? '') . ' ' . ($lemari->ruangan?->keterangan ?? '')) }}"
                       data-ruangan-id="{{ $lemari->ruangan_id }}" class="transition-colors hover:bg-[#F7FBFA]">
                       <td class="whitespace-nowrap px-4 py-3 text-sm font-medium text-slate-800">
                         {{ $lemari->kode_lemari }}</td>
@@ -406,16 +417,21 @@
                                   ],
                                   JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG,
                               ) }}"
-                              class="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-sky-400 hover:text-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-400">
-                              <iconify-icon icon="mdi:pencil" width="15"></iconify-icon> Edit
+                              aria-label="Edit {{ $lemari->nama_lemari }}" title="Edit lemari"
+                              class="group/action inline-flex h-10 w-10 shrink-0 flex-row items-center justify-start gap-0 overflow-hidden whitespace-nowrap rounded-xl border-2 border-[#00bfa5] bg-[#d6f7ed] px-2 text-[#006859] transition-[width,gap,background-color] duration-200 ease-out hover:w-24 hover:gap-2 hover:bg-[#c5f1e4] focus-visible:w-24 focus-visible:gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008b7a] focus-visible:ring-offset-2">
+                              <iconify-icon icon="boxicons:edit-alt-filled" width="20" aria-hidden="true"></iconify-icon>
+                              <span aria-hidden="true"
+                                class="max-w-0 overflow-hidden whitespace-nowrap text-xs font-semibold opacity-0 transition-[max-width,opacity] duration-200 group-hover/action:max-w-12 group-hover/action:opacity-100 group-focus-within/action:max-w-12 group-focus-within/action:opacity-100">Edit</span>
                             </button>
                             <form action="{{ route('admin.rak.destroy', $lemari->lemari_id) }}" method="POST"
                               data-lemari-name="{{ $lemari->nama_lemari }}">
                               @csrf @method('DELETE')
                               <button type="submit"
-                                class="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:border-rose-300 hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-400">
-                                <iconify-icon icon="mdi:delete-outline" width="16" aria-hidden="true"></iconify-icon>
-                                Hapus
+                                aria-label="Hapus {{ $lemari->nama_lemari }}" title="Hapus lemari"
+                                class="group/action inline-flex h-10 w-10 shrink-0 flex-row items-center justify-start gap-0 overflow-hidden whitespace-nowrap rounded-xl border-2 border-[#e11d48] bg-[#fce4e6] px-2 text-[#be123c] transition-[width,gap,background-color] duration-200 ease-out hover:w-24 hover:gap-2 hover:bg-[#fecdd3] focus-visible:w-24 focus-visible:gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e11d48] focus-visible:ring-offset-2">
+                                <iconify-icon icon="bxs:trash" width="20" aria-hidden="true"></iconify-icon>
+                                <span aria-hidden="true"
+                                  class="max-w-0 overflow-hidden whitespace-nowrap text-xs font-semibold opacity-0 transition-[max-width,opacity] duration-200 group-hover/action:max-w-12 group-hover/action:opacity-100 group-focus-within/action:max-w-12 group-focus-within/action:opacity-100">Hapus</span>
                               </button>
                             </form>
                           </div>
@@ -460,8 +476,8 @@
             <div
               class="flex flex-col gap-3 border-t border-[#E2ECE9] bg-[#F7FBFA] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
               <p class="text-xs text-slate-500"
-                x-text="previewCount === null ? 'Menampilkan {{ $lemaris->count() }} dari {{ $lemaris->total() }} lemari' : `Menampilkan ${previewCount} hasil sementara`">
-                Menampilkan {{ $lemaris->count() }} dari {{ $lemaris->total() }} lemari
+                x-text="previewCount === null ? 'Menampilkan {{ $lemaris->firstItem() ?? 0 }}-{{ $lemaris->lastItem() ?? 0 }} dari {{ $lemaris->total() }} lemari' : `Menampilkan ${previewCount} hasil sementara`">
+                Menampilkan {{ $lemaris->firstItem() ?? 0 }}-{{ $lemaris->lastItem() ?? 0 }} dari {{ $lemaris->total() }} lemari
               </p>
               <x-pagination :paginator="$lemaris" label="Navigasi halaman lemari" />
             </div>
@@ -491,13 +507,14 @@
                 </template>
 
                 <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-                  <div class="flex items-center gap-3">
-                    <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-                      <iconify-icon
-                        :icon="modalMode === 'create' ? 'mdi:archive-plus-outline' : 'mdi:archive-edit-outline'"
-                        width="22" aria-hidden="true"></iconify-icon>
+                  <div class="flex items-center gap-2">
+                    <span x-show="modalMode === 'create'" class="text-base font-bold leading-none text-slate-900"
+                      aria-hidden="true">+</span>
+                    <span x-show="modalMode !== 'create'"
+                      class="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
+                      <iconify-icon icon="boxicons:edit-alt-filled" width="22" aria-hidden="true"></iconify-icon>
                     </span>
-                    <h2 class="text-base font-semibold text-slate-800"
+                    <h2 class="text-base font-semibold text-slate-900"
                       x-text="modalMode === 'create' ? 'Tambah Lemari' : 'Edit Lemari'"></h2>
                   </div>
                   <button type="button" @click="closeLemariModal()"
@@ -517,13 +534,11 @@
                       </template>
                     </select>
                   </div>
-                  <div>
-                    <label class="mb-1 block text-xs font-medium text-slate-700">Kode Lemari <span
-                        class="text-rose-500">*</span></label>
-                    <input type="text" name="kode_lemari" x-model="currentLemari.kode_lemari" required
-                      maxlength="20" placeholder="Contoh: LMR-001" aria-describedby="lemari-code-hint"
-                      class="rak-form-field block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm focus:border-[#08A9D6] focus:outline-none focus:ring-2 focus:ring-[#08A9D6]/20">
-                  </div>
+                  <label x-show="modalMode === 'edit'" class="block text-xs font-medium text-slate-700">
+                    Kode Lemari
+                    <input type="text" name="kode_lemari" x-model="currentLemari.kode_lemari" readonly
+                      class="rak-form-field mt-1 block w-full rounded-md border border-slate-200 bg-slate-100 px-3 py-2 text-sm text-slate-600">
+                  </label>
                   <div>
                     <label class="mb-1 block text-xs font-medium text-slate-700">Nama Lemari <span
                         class="text-rose-500">*</span></label>
@@ -543,12 +558,11 @@
                   <button type="button" @click="closeLemariModal()"
                     class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400">Batal</button>
                   <button type="submit" :disabled="formBusy" :aria-busy="formBusy.toString()"
-                    class="admin-submit-button rak-primary-button inline-flex items-center justify-center gap-2 rounded-md border border-[#009F91] bg-sidebar-start px-4 py-2 text-sm font-semibold text-white shadow-sm transition focus:outline-none focus:ring-2 focus:ring-sidebar-start focus:ring-offset-2">
+                    class="admin-submit-button rak-primary-button inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold shadow-sm transition focus:outline-none focus:ring-2 focus:ring-[#00E39A] focus:ring-offset-2">
                     <iconify-icon x-show="formBusy" icon="mdi:loading" class="animate-spin text-lg"
                       aria-hidden="true"></iconify-icon>
-                    <iconify-icon x-show="!formBusy"
-                      :icon="modalMode === 'create' ? 'mdi:content-save-plus-outline' : 'mdi:content-save-edit-outline'"
-                      width="18" aria-hidden="true"></iconify-icon>
+                    <iconify-icon x-show="!formBusy && modalMode !== 'create'"
+                      icon="mdi:content-save-edit-outline" width="18" aria-hidden="true"></iconify-icon>
                     <span x-show="!formBusy"
                       x-text="modalMode === 'create' ? 'Simpan Lemari' : 'Simpan Perubahan'"></span>
                     <span x-show="formBusy">Menyimpan...</span>
@@ -587,7 +601,7 @@
                   class="inline-flex min-w-28 items-center justify-center gap-2 rounded-md border border-rose-300 bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70">
                   <iconify-icon x-show="formBusy" icon="mdi:loading" class="animate-spin" width="18"
                     aria-hidden="true"></iconify-icon>
-                  <iconify-icon x-show="!formBusy" icon="mdi:delete-outline" class="text-lg"
+                  <iconify-icon x-show="!formBusy" icon="bxs:trash" class="text-lg"
                     aria-hidden="true"></iconify-icon>
                   <span x-show="!formBusy">Ya, Hapus</span>
                   <span x-show="formBusy">Menghapus...</span>

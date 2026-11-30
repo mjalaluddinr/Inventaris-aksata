@@ -1,7 +1,6 @@
 <?php
 
 use App\Http\Controllers\Admin\DashboardController;
-use App\Http\Controllers\Admin\LogMutasiController;
 use App\Http\Controllers\Admin\ManageBarang;
 use App\Http\Controllers\Admin\ManageKategori;
 use App\Http\Controllers\Admin\ManageLemari;
@@ -28,7 +27,9 @@ Route::get('/forgot-password', [PasswordRecoveryController::class, 'create'])->n
 Route::post('/forgot-password', [PasswordRecoveryController::class, 'store'])
     ->middleware('throttle:5,1')
     ->name('password.request.store');
-Route::post('/login', [LoginController::class, 'login'])->name('login');
+Route::post('/login', [LoginController::class, 'login'])
+    ->middleware('throttle:login')
+    ->name('login');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
 // ASVS V8.2: Enforce authentication and allowed admin roles at the server-side route boundary.
@@ -101,7 +102,6 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'permission:admin-pa
         Route::get('/', [ManageUser::class, 'index'])->name('index');
         Route::post('/', [ManageUser::class, 'store'])->name('store');
         Route::put('/{user}', [ManageUser::class, 'update'])->name('update');
-        Route::delete('/{user}', [ManageUser::class, 'destroy'])->name('destroy');
         Route::get('/{user}/password', [ManageUser::class, 'editPassword'])->name('password.edit');
         Route::put('/{user}/password', [ManageUser::class, 'resetPassword'])->name('password.update');
         Route::post('/{user}/password-request/approve', [ManageUser::class, 'approvePasswordRecovery'])
@@ -123,12 +123,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'permission:admin-pa
         ->middleware('permission:accounts.manage-all')
         ->name('log_import');
 
-    Route::get('/log-mutasi', [LogMutasiController::class, 'index'])
-        ->middleware('permission:accounts.manage-all')
-        ->name('log_mutasi');
-
-    // ASVS V8.2/V8.3: enforce item-usage permissions at the server-side inventory management boundary.
-    Route::middleware('permission:inventory.manage')->group(function () {
+    // ASVS V8.2.1/V8.3.1: enforce item-usage permissions at the trusted server-side boundary.
+    Route::middleware('permission:inventory.usage')->group(function () {
         Route::post('/barang/{barang}/pemakaian', [ManageBarang::class, 'recordUsage'])
             ->name('barang.pemakaian.store');
         Route::post('/barang/{barang}/pemakaian/{usage}/tarik', [ManageBarang::class, 'withdrawUsage'])

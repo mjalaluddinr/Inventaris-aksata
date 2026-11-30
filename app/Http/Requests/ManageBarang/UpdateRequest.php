@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\ManageBarang;
 
+use App\Models\Barang;
 use App\Models\Lemari;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -25,9 +26,15 @@ class UpdateRequest extends FormRequest
 
     public function rules(): array
     {
-        // ASVS 2.2.2/2.2.3: Validate location references and combinations at the server boundary.
-        $barangId = $this->route('barang')->barang_id;
+        $namaBarangRules = ['required', 'string', 'max:150'];
+        if ($this->input('barang_form') === 'edit') {
+            $barang = $this->route('barang');
+            if ($barang instanceof Barang && $this->input('nama_barang') !== $barang->nama_barang) {
+                $namaBarangRules[] = Rule::unique('barang', 'nama_barang')->ignore($barang);
+            }
+        }
 
+        // ASVS 2.2.2/2.2.3: Validate location references and combinations at the server boundary.
         return [
             'barang_form' => ['required', Rule::in(['edit', 'status'])],
             'status_field' => ['exclude_unless:barang_form,status', 'required', Rule::in(['kondisi', 'kelayakan'])],
@@ -36,7 +43,7 @@ class UpdateRequest extends FormRequest
             'locations.*.ruangan_id' => [
                 'required',
                 'uuid',
-                Rule::exists('ruangan', 'ruangan_id')->where(fn ($query) => $query->whereNull('deleted_at')),
+                Rule::exists('ruangan', 'ruangan_id'),
             ],
             'locations.*.lemari_id' => [
                 'nullable',
@@ -55,13 +62,8 @@ class UpdateRequest extends FormRequest
                 'string',
                 Rule::exists('kategori', 'kategori_id')->where(fn ($query) => $query->whereNull('deleted_at')),
             ],
-            'kode_barang' => [
-                'required',
-                'string',
-                'max:30',
-                Rule::unique('barang', 'kode_barang')->ignore($barangId, 'barang_id'),
-            ],
-            'nama_barang' => ['required', 'string', 'max:150'],
+            // ASVS 2.2.1/2.2.2: Reject duplicate item names when an item's identity is edited.
+            'nama_barang' => $namaBarangRules,
             'satuan' => ['required', Rule::in(['PCS', 'METER', 'UNIT', 'BUAH', 'ROLL', 'SET'])],
             'stok_total' => ['required', 'integer', 'min:0'],
             'stok_tersedia' => ['required', 'integer', 'min:0', 'lte:stok_total'],
@@ -166,7 +168,7 @@ class UpdateRequest extends FormRequest
             'locations.*.ruangan_id.required' => 'Ruangan wajib dipilih untuk setiap lokasi.',
             'locations.*.ruangan_id.exists' => 'Ruangan tidak ditemukan atau sudah tidak aktif.',
             'locations.*.lemari_id.exists' => 'Lemari tidak ditemukan atau sudah tidak aktif.',
-            'locations.*.toolbox_id.exists' => 'Wadah tidak ditemukan atau sudah tidak aktif.',
+            'locations.*.toolbox_id.exists' => 'Toolbox tidak ditemukan atau sudah tidak aktif.',
             'locations.*.stok_total.required' => 'Jumlah stok lokasi wajib diisi.',
             'locations.*.stok_total.integer' => 'Jumlah stok lokasi harus berupa bilangan bulat.',
             'locations.*.stok_total.min' => 'Jumlah stok lokasi tidak boleh kurang dari nol.',
@@ -175,9 +177,8 @@ class UpdateRequest extends FormRequest
             'locations.*.stok_tersedia.min' => 'Stok tersedia lokasi tidak boleh kurang dari nol.',
             'kategori_id.required' => 'Kategori wajib dipilih.',
             'kategori_id.exists' => 'Kategori tidak ditemukan atau sudah tidak aktif.',
-            'kode_barang.required' => 'Kode barang wajib diisi.',
-            'kode_barang.unique' => 'Kode barang sudah digunakan.',
             'nama_barang.required' => 'Nama barang wajib diisi.',
+            'nama_barang.unique' => 'Nama barang sudah digunakan.',
             'satuan.required' => 'Satuan wajib diisi.',
             'stok_total.required' => 'Jumlah barang wajib diisi.',
             'stok_tersedia.required' => 'Stok tersedia wajib diisi.',

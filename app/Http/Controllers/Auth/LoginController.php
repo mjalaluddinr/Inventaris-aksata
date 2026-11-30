@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -17,7 +19,7 @@ class LoginController extends Controller
         return view('pages.auth.login');
     }
 
-    public function login(LoginRequest $request)
+    public function login(LoginRequest $request): JsonResponse|RedirectResponse
     {
         $user = User::query()
             ->where('username', $request->username)
@@ -28,30 +30,25 @@ class LoginController extends Controller
             );
 
         if (! $user || ! Hash::check($request->password, $user->password_hash)) {
-            return back()->withErrors(['username' => 'Username atau password salah.'])->withInput($request->only('username'));
+            return $this->loginFailure($request, 'username', 'Username atau password salah.');
         }
 
         if (! $user->is_active) {
-            return back()->withErrors(['username' => 'Akun Anda tidak aktif. Hubungi administrator.'])->withInput($request->only('username'));
+            return $this->loginFailure($request, 'username', 'Username atau password salah.');
         }
 
-        // Validasi Role (Placeholder redirect sesuai request)
         $allowedRoles = ['admin', 'laboran', 'peminjam'];
         if (! in_array($user->role, $allowedRoles, true)) {
-            return redirect()->route('login')->withErrors(['role' => 'Role Anda tidak memiliki akses.'])->withInput($request->only('username'));
+            return $this->loginFailure($request, 'role', 'Role Anda tidak memiliki akses.');
         }
 
-        // Update last login
         $user->last_login_at = Carbon::now();
         $user->save();
 
-        // Login user
         Auth::login($user);
+        // ASVS 7.2.4: Replace the session identifier immediately after authentication.
         $request->session()->regenerate();
 
-        // ==========================================
-        // SESSION "GACOR" : Simpan flag BOOLEAN
-        // ==========================================
         $accessFlags = $user->getAccessFlags();
 
         $request->session()->put('user_id', $user->akun_id);
@@ -60,34 +57,64 @@ class LoginController extends Controller
 
         // Inject boolean flags langsung ke session root
         $request->session()->put('can_melihat', $accessFlags['can_melihat']);
-        $request->session()->put('can_manajemen', $accessFlags['can_manajemen']);
         $request->session()->put('can_meminjamkan', $accessFlags['can_meminjamkan']);
         $request->session()->put('is_laboran', $accessFlags['is_laboran']);
-
         $request->session()->forget('password_change_reauth_user_id');
 
-        // Redirect logic
         if ($user->must_change_password) {
             $request->session()->put('password_change_reauth_user_id', $user->getAuthIdentifier());
 
-            return redirect()->route('password.change');
-        }
-
-        // ASVS V8.2: Direct loan-only staff to a queue protected by server-side permission middleware.
-        if (
+            $destinationRoute = 'password.change';
+            $showSuccessMessage = false;
+        } elseif (
             $user->role === 'laboran'
             && $accessFlags['can_meminjamkan']
             && ! $accessFlags['can_melihat']
-            && ! $accessFlags['can_manajemen']
         ) {
-            return redirect()->route('admin.peminjaman')->with('success', 'Login berhasil!');
+            // ASVS V8.2: Direct loan-only staff to a queue protected by server-side permission middleware.
+            $destinationRoute = 'admin.peminjaman';
+            $showSuccessMessage = true;
+        } elseif (in_array($user->role, ['admin', 'laboran'], true)) {
+            $destinationRoute = 'admin.dashboard';
+            $showSuccessMessage = true;
+        } else {
+            $destinationRoute = 'user.beranda';
+            $showSuccessMessage = true;
         }
 
-        if (in_array($user->role, ['admin', 'laboran'], true)) {
-            return redirect()->route('admin.dashboard')->with('success', 'Login berhasil!');
+        $redirectUrl = route($destinationRoute, [], false);
+
+        if ($request->expectsJson()) {
+            if ($showSuccessMessage) {
+                $request->session()->flash('success', 'Login berhasil!');
+            }
+
+            return response()->json(['redirect_url' => $redirectUrl]);
         }
 
-        return redirect()->route('user.beranda')->with('success', 'Login berhasil!');
+        // ASVS 16.5.1: Only successful traditional logins receive the transition flag.
+        $request->session()->flash('login_succeeded', true);
+        $redirect = redirect()->to($redirectUrl);
+
+        return $showSuccessMessage
+            ? $redirect->with('success', 'Login berhasil!')
+            : $redirect;
+    }
+
+    private function loginFailure(
+        LoginRequest $request,
+        string $field,
+        string $message,
+    ): JsonResponse|RedirectResponse {
+        if ($request->expectsJson()) {
+            // ASVS 16.5.1: Return a generic, field-scoped error without exposing account state.
+            return response()->json([
+                'message' => $message,
+                'errors' => [$field => [$message]],
+            ], 422);
+        }
+
+        return back()->withErrors([$field => $message])->withInput($request->only('username'));
     }
 
     public function logout(Request $request)

@@ -27,6 +27,7 @@
       modalMode: @js(old('kategori_form') === 'edit' ? 'edit' : 'create'),
       currentCategory: {
           kategori_id: @js(old('kategori_id', '')),
+          kode_kategori: @js(old('kode_kategori', '')),
           nama_kategori: @js(old('nama_kategori', '')),
           keterangan: @js(old('keterangan', ''))
       },
@@ -114,8 +115,11 @@
       updateCategoryCount(visibleCount = null) {
           const count = this.$refs.kategoriResults.querySelector('[data-kategori-list-count]');
           if (!count) return;
-
-          count.textContent = `Menampilkan ${count.dataset.pageCount} dari ${count.dataset.totalCount} kategori`;
+          if (visibleCount !== null) {
+              count.textContent = `Menampilkan ${visibleCount} hasil sementara`;
+              return;
+          }
+          count.textContent = `Menampilkan ${count.dataset.firstItem}-${count.dataset.lastItem} dari ${count.dataset.totalCount} kategori`;
       },
       handleCategoryPagination(event) {
           const target = event.target instanceof Element ? event.target : null;
@@ -123,6 +127,7 @@
           if (editButton && this.$refs.kategoriResults.contains(editButton)) {
               this.editCategory({
                   kategori_id: editButton.dataset.kategoriId,
+                  kode_kategori: editButton.dataset.kodeKategori,
                   nama_kategori: editButton.dataset.namaKategori,
                   keterangan: editButton.dataset.keterangan
               });
@@ -141,7 +146,7 @@
       },
       createCategory() {
           this.modalMode = 'create';
-          this.currentCategory = { kategori_id: '', nama_kategori: '', keterangan: '' };
+          this.currentCategory = { kategori_id: '', kode_kategori: '', nama_kategori: '', keterangan: '' };
           this.formAction = this.createUrl;
           this.modalOpen = true;
       },
@@ -149,6 +154,7 @@
           this.modalMode = 'edit';
           this.currentCategory = {
               kategori_id: category.kategori_id,
+              kode_kategori: category.kode_kategori,
               nama_kategori: category.nama_kategori,
               keterangan: category.keterangan || ''
           };
@@ -292,8 +298,8 @@
       <div class="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         @if(auth()->user()?->canManageInventory())
         <button type="button" @click="createCategory()"
-          class="inline-flex min-h-9 items-center gap-2 self-start rounded-md border border-[#009F91] bg-[#00B19C] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-[#009A87] focus:outline-none focus:ring-2 focus:ring-[#00B19C] focus:ring-offset-2">
-          <iconify-icon icon="mdi:tag-plus-outline" width="16" aria-hidden="true"></iconify-icon>
+          class="admin-primary-action inline-flex min-h-9 items-center gap-2 self-start rounded-md px-3 py-1.5 text-xs font-semibold shadow-sm transition">
+          <span class="text-base font-bold leading-none" aria-hidden="true">+</span>
           Tambah Kategori
         </button>
         @endif
@@ -304,7 +310,7 @@
           </span>
           <input type="search" name="search" x-model="searchQuery" @input="searchCategories()"
             placeholder="Cari kategori..."
-            class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm leading-5 text-slate-800 placeholder:text-slate-400 focus:border-[#08A9D6] focus:outline-none focus:ring-2 focus:ring-[#08A9D6]/20">
+            class="w-full rounded-lg border border-slate-300 bg-transparent py-2 pl-9 pr-3 text-sm leading-5 text-slate-800 placeholder:text-slate-400 focus:border-[#08A9D6] focus:outline-none focus:ring-2 focus:ring-[#08A9D6]/20">
         </label>
       </div>
 
@@ -320,8 +326,9 @@
       <section class="overflow-hidden rounded-lg border border-[#D3E3DF] bg-white shadow-sm">
         <div class="overflow-x-auto">
           <table class="min-w-full w-full divide-y divide-[#DCE9E6]">
-            <thead class="bg-[#F1F3F4]">
+            <thead class="bg-[#F1F8F6]">
               <tr>
+                <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-left text-xs font-semibold text-slate-700">Kode Kategori</th>
                 <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-left text-xs font-semibold text-slate-700">Nama Kategori</th>
                 <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-left text-xs font-semibold text-slate-700">Keterangan</th>
                 <th scope="col" class="whitespace-nowrap px-3 py-2.5 text-left text-xs font-semibold text-slate-700">Jumlah Barang</th>
@@ -334,9 +341,10 @@
               @forelse ($kategoris as $kategori)
                 {{-- ASVS V1.2.1: Blade-escape category values in HTML text and attribute contexts. --}}
                 <tr data-kategori-row
-                  data-searchable="{{ mb_strtolower(trim($kategori->nama_kategori . ' ' . ($kategori->keterangan ?? ''))) }}"
+                  data-searchable="{{ mb_strtolower(trim($kategori->kode_kategori . ' ' . $kategori->nama_kategori . ' ' . ($kategori->keterangan ?? ''))) }}"
                   x-show="matchesCategory($el.dataset.searchable)"
                   class="transition-colors hover:bg-[#F7FBFA]">
+                  <td class="whitespace-nowrap px-3 py-2.5 text-sm font-medium text-slate-700">{{ $kategori->kode_kategori }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5 text-sm text-slate-800">{{ $kategori->nama_kategori }}</td>
                   <td class="max-w-xl whitespace-nowrap px-3 py-2.5 text-sm text-slate-600">{{ $kategori->keterangan ?: '-' }}</td>
                   <td class="whitespace-nowrap px-3 py-2.5 text-sm text-slate-700">
@@ -347,18 +355,25 @@
                     <div class="flex justify-end gap-2">
                       <button type="button"
                         data-kategori-id="{{ $kategori->kategori_id }}"
+                        data-kode-kategori="{{ $kategori->kode_kategori }}"
                         data-nama-kategori="{{ $kategori->nama_kategori }}"
                         data-keterangan="{{ $kategori->keterangan }}"
-                        class="inline-flex min-h-8 items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-sky-400 hover:text-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-400">
-                        <iconify-icon icon="mdi:pencil" width="15" aria-hidden="true"></iconify-icon> Edit
+                        aria-label="Edit {{ $kategori->nama_kategori }}" title="Edit kategori"
+                        class="group/action inline-flex h-10 w-10 shrink-0 flex-row items-center justify-start gap-0 overflow-hidden whitespace-nowrap rounded-xl border-2 border-[#00bfa5] bg-[#d6f7ed] px-2 text-[#006859] transition-[width,gap,background-color] duration-200 ease-out hover:w-24 hover:gap-2 hover:bg-[#c5f1e4] focus-visible:w-24 focus-visible:gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008b7a] focus-visible:ring-offset-2">
+                        <iconify-icon icon="boxicons:edit-alt-filled" width="20" aria-hidden="true"></iconify-icon>
+                        <span aria-hidden="true"
+                          class="max-w-0 overflow-hidden whitespace-nowrap text-xs font-semibold opacity-0 transition-[max-width,opacity] duration-200 group-hover/action:max-w-12 group-hover/action:opacity-100 group-focus-within/action:max-w-12 group-focus-within/action:opacity-100">Edit</span>
                       </button>
                       <form action="{{ route('admin.kategori.destroy', $kategori->kategori_id) }}" method="POST"
                         data-category-name="{{ $kategori->nama_kategori }}">
                         @csrf
                         @method('DELETE')
                         <button type="submit"
-                          class="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:border-rose-300 hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-400">
-                          <iconify-icon icon="mdi:delete-outline" width="16" aria-hidden="true"></iconify-icon> Hapus
+                          aria-label="Hapus {{ $kategori->nama_kategori }}" title="Hapus kategori"
+                          class="group/action inline-flex h-10 w-10 shrink-0 flex-row items-center justify-start gap-0 overflow-hidden whitespace-nowrap rounded-xl border-2 border-[#e11d48] bg-[#fce4e6] px-2 text-[#be123c] transition-[width,gap,background-color] duration-200 ease-out hover:w-24 hover:gap-2 hover:bg-[#fecdd3] focus-visible:w-24 focus-visible:gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e11d48] focus-visible:ring-offset-2">
+                          <iconify-icon icon="bxs:trash" width="20" aria-hidden="true"></iconify-icon>
+                          <span aria-hidden="true"
+                            class="max-w-0 overflow-hidden whitespace-nowrap text-xs font-semibold opacity-0 transition-[max-width,opacity] duration-200 group-hover/action:max-w-12 group-hover/action:opacity-100 group-focus-within/action:max-w-12 group-focus-within/action:opacity-100">Hapus</span>
                         </button>
                       </form>
                     </div>
@@ -367,7 +382,7 @@
                 </tr>
               @empty
                 <tr>
-                  <td colspan="4" class="px-6 py-12 text-center">
+                  <td colspan="{{ auth()->user()?->canManageInventory() ? 5 : 4 }}" class="px-6 py-12 text-center">
                     @if (filled($filters['search'] ?? null))
                       {{-- ASVS V1.2.1: Blade-escape the search keyword in its HTML text context. --}}
                       <iconify-icon icon="mdi:tag-multiple-outline" class="mb-2 text-slate-300" width="42"
@@ -389,9 +404,9 @@
           </table>
         </div>
         <div class="flex flex-col gap-3 border-t border-[#E2ECE9] bg-[#F7FBFA] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <p data-kategori-list-count data-page-count="{{ $kategoris->count() }}" data-total-count="{{ $kategoris->total() }}"
+          <p data-kategori-list-count data-first-item="{{ $kategoris->firstItem() ?? 0 }}" data-last-item="{{ $kategoris->lastItem() ?? 0 }}" data-total-count="{{ $kategoris->total() }}"
             class="text-xs text-slate-500">
-            Menampilkan {{ $kategoris->count() }} dari {{ $kategoris->total() }} kategori
+            Menampilkan {{ $kategoris->firstItem() ?? 0 }}-{{ $kategoris->lastItem() ?? 0 }} dari {{ $kategoris->total() }} kategori
           </p>
           <x-pagination :paginator="$kategoris" label="Navigasi halaman kategori" />
         </div>
@@ -415,13 +430,14 @@
           <input type="hidden" name="kategori_form" :value="modalMode">
           <input type="hidden" name="kategori_id" x-model="currentCategory.kategori_id">
           <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-            <div class="flex items-center gap-3">
-              <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
-                <iconify-icon
-                  :icon="modalMode === 'create' ? 'mdi:tag-plus-outline' : 'mdi:tag-edit-outline'"
-                  width="22" aria-hidden="true"></iconify-icon>
+            <div class="flex items-center gap-2">
+              <span x-show="modalMode === 'create'" class="text-base font-bold leading-none text-slate-900"
+                aria-hidden="true">+</span>
+              <span x-show="modalMode === 'edit'"
+                class="flex h-10 w-10 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
+                <iconify-icon icon="boxicons:edit-alt-filled" width="22" aria-hidden="true"></iconify-icon>
               </span>
-              <h2 id="kategori-modal-title" class="text-base font-semibold text-slate-800"
+              <h2 id="kategori-modal-title" class="text-base font-semibold text-slate-900"
               x-text="modalMode === 'edit' ? 'Ubah kategori' : 'Tambah kategori'"></h2>
             </div>
             <button type="button" @click="closeModal()"
@@ -431,6 +447,11 @@
             </button>
           </div>
           <div class="space-y-4 px-5 py-4">
+            <label x-show="modalMode === 'edit'" class="block text-xs font-medium text-slate-700">
+              Kode Kategori
+              <input name="kode_kategori" type="text" x-model="currentCategory.kode_kategori" readonly
+                class="mt-1 block w-full rounded-md border border-slate-200 bg-slate-100 px-3 py-2 text-sm text-slate-600">
+            </label>
             <div>
               <label for="nama_kategori" class="mb-1 block text-xs font-medium text-slate-700">Nama kategori</label>
             <input id="nama_kategori" name="nama_kategori" type="text" maxlength="255" required
@@ -458,11 +479,10 @@
               Batal
             </button>
             <button type="submit" :disabled="categoryBusy" :aria-busy="categoryBusy.toString()"
-              class="admin-submit-button inline-flex items-center justify-center gap-2 rounded-md border border-[#009F91] bg-[#00B19C] px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#009A87] focus:outline-none focus:ring-2 focus:ring-[#00B19C] focus:ring-offset-2">
+              class="admin-submit-button admin-primary-action inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold shadow-sm transition focus:outline-none">
               <iconify-icon x-show="categoryBusy" icon="mdi:loading" class="animate-spin text-lg" aria-hidden="true"></iconify-icon>
-              <iconify-icon x-show="!categoryBusy"
-                :icon="modalMode === 'edit' ? 'mdi:content-save-edit-outline' : 'mdi:content-save-plus-outline'"
-                width="18" aria-hidden="true"></iconify-icon>
+              <iconify-icon x-show="!categoryBusy && modalMode === 'edit'"
+                icon="mdi:content-save-edit-outline" width="18" aria-hidden="true"></iconify-icon>
               <span x-show="!categoryBusy" x-text="modalMode === 'edit' ? 'Simpan perubahan' : 'Simpan kategori'"></span>
               <span x-show="categoryBusy">Menyimpan...</span>
             </button>
@@ -498,7 +518,7 @@
           <button type="button" @click="submitDelete()" :disabled="categoryBusy" :aria-busy="categoryBusy.toString()"
             class="inline-flex min-w-28 items-center justify-center gap-2 rounded-md border border-rose-300 bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70">
             <iconify-icon x-show="categoryBusy" icon="mdi:loading" class="animate-spin text-lg" aria-hidden="true"></iconify-icon>
-            <iconify-icon x-show="!categoryBusy" icon="mdi:delete-outline" class="text-lg" aria-hidden="true"></iconify-icon>
+            <iconify-icon x-show="!categoryBusy" icon="bxs:trash" class="text-lg" aria-hidden="true"></iconify-icon>
             <span x-show="!categoryBusy">Ya, Hapus</span>
             <span x-show="categoryBusy">Menghapus...</span>
           </button>

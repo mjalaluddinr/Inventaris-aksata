@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\InventoryCodeGenerator;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -27,6 +28,15 @@ class Lemari extends Model
         'nama_lemari',
         'keterangan',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Lemari $lemari): void {
+            if (blank($lemari->kode_lemari)) {
+                $lemari->kode_lemari = app(InventoryCodeGenerator::class)->nextFor($lemari);
+            }
+        });
+    }
 
     protected function casts(): array
     {

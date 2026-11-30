@@ -30,13 +30,6 @@
 @if ($paginator->hasPages())
     <nav {{ $navAttribute }} aria-label="{{ $label }}"
         class="{{ $navClass !== '' ? $navClass : 'flex flex-wrap items-center justify-end gap-2' }}">
-        @if ($hasNumberedPages && !$paginator->onFirstPage())
-            <a {{ $linkAttribute }} href="{{ $paginator->url(1) }}" aria-label="Halaman pertama"
-                class="{{ $buttonClass }}">&lt;&lt;</a>
-        @elseif ($hasNumberedPages)
-            <span aria-label="Halaman pertama" aria-disabled="true" class="{{ $disabledClass }} px-3 text-sm font-semibold">&lt;&lt;</span>
-        @endif
-
         @if (!$paginator->onFirstPage())
             <a {{ $linkAttribute }} href="{{ $paginator->previousPageUrl() }}" rel="prev"
                 aria-label="Halaman sebelumnya" class="{{ $iconButtonClass }}">
@@ -94,12 +87,5 @@
             </span>
         @endif
 
-        @if ($hasNumberedPages && $paginator->currentPage() < $lastPage)
-            <a {{ $linkAttribute }} href="{{ $paginator->url($lastPage) }}" aria-label="Halaman terakhir"
-                class="{{ $buttonClass }}">&gt;&gt;</a>
-        @elseif ($hasNumberedPages)
-            <span aria-label="Halaman terakhir" aria-disabled="true"
-                class="{{ $disabledClass }} px-3 text-sm font-semibold">&gt;&gt;</span>
-        @endif
     </nav>
 @endif

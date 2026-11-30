@@ -31,9 +31,90 @@
     opacity: 0.6;
 }
 
+.admin-primary-action {
+    border-color: #00E39A;
+    background-color: #00E39A;
+    color: #003F38;
+}
+
+.admin-primary-action:hover:not(:disabled) {
+    border-color: #00CD89;
+    background-color: #00CD89;
+}
+
+.admin-primary-action:focus-visible {
+    outline: 2px solid #00634E;
+    outline-offset: 2px;
+}
+
 .admin-submit-button:disabled[aria-busy="true"] {
     cursor: wait;
     opacity: 1;
+}
+
+.micro-button {
+    transition:
+        transform 120ms ease,
+        box-shadow 180ms ease,
+        background-color 180ms ease,
+        color 180ms ease;
+}
+
+.micro-button:active {
+    transform: scale(0.96);
+}
+
+.micro-card {
+    transition:
+        transform 180ms ease,
+        box-shadow 180ms ease,
+        border-color 180ms ease,
+        background-color 180ms ease;
+}
+
+.micro-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px rgba(15, 118, 110, 0.10);
+}
+
+.micro-card:active {
+    transform: translateY(0) scale(0.995);
+}
+
+@keyframes inventory-skeleton-shimmer {
+    100% {
+        transform: translateX(100%);
+    }
+}
+
+.inventory-skeleton {
+    position: relative;
+    overflow: hidden;
+    background: #e5efec;
+}
+
+.inventory-skeleton::after {
+    position: absolute;
+    inset: 0;
+    content: "";
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.82), transparent);
+    animation: inventory-skeleton-shimmer 1.15s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .micro-button,
+    .micro-button:active,
+    .micro-card,
+    .micro-card:hover,
+    .micro-card:active {
+        transform: none;
+        transition-duration: 0.01ms;
+    }
+
+    .inventory-skeleton::after {
+        animation: none;
+    }
 }
 
 @keyframes admin-nav-arrive {

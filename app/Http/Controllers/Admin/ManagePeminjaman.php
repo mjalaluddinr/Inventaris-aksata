@@ -43,9 +43,17 @@ class ManagePeminjaman extends Controller
         $filters = $request->validate([
             'tab' => ['nullable', 'in:pending,borrowed,history'],
             'year' => $yearRules,
+            // ASVS 2.2.1: Restrict the reporting month to a real calendar month.
+            'month' => ['nullable', 'integer', 'between:1,12'],
+            // ASVS 2.2.1: Accept only a well-formed loan ID for pending-modal focus.
+            'confirm' => ['nullable', 'uuid'],
+            // ASVS 2.2.1: Restrict AJAX responses to known server-rendered fragments.
+            'fragment' => ['nullable', Rule::in(['loan-list', 'loan-report'])],
         ]);
         $activeTab = $filters['tab'] ?? 'pending';
+        $confirmId = $filters['confirm'] ?? null;
         $year = (int) ($filters['year'] ?? ($reportYears[0] ?? now()->year));
+        $month = (int) ($filters['month'] ?? now()->month);
 
         $loanRelations = [
             'akun',
@@ -57,27 +65,36 @@ class ManagePeminjaman extends Controller
         ];
         if ($activeTab === 'pending') {
             $loanRelations[] = 'detailPeminjamans.barang.lokasiBarangs.ruangan';
+            $loanRelations[] = 'detailPeminjamans.barang.lokasiBarangs.lemari';
+            $loanRelations[] = 'detailPeminjamans.barang.lokasiBarangs.toolbox';
         }
 
-        $peminjamans = $this->loanQueryForTab($activeTab)
+        $loanQuery = $this->loanQueryForTab($activeTab);
+        if ($activeTab === 'pending' && $confirmId !== null) {
+            $loanQuery->whereKey($confirmId);
+        }
+
+        $peminjamans = $loanQuery
             ->with($loanRelations)
             ->orderByDesc('tanggal_pengajuan')
             ->orderByDesc('peminjaman_id')
             ->paginate(10)
             ->withQueryString();
 
-        $monthlyLoans = $this->monthlyLoanSummary($year);
+        $weeklyLoans = $this->weeklyLoanSummary($year, $month);
 
         /** @var View $renderedView */
         $renderedView = view('pages.admin.peminjaman', compact(
             'activeTab',
-            'monthlyLoans',
+            'confirmId',
+            'month',
             'peminjamans',
             'reportYears',
+            'weeklyLoans',
             'year',
         ))->with('isPrintPreview', false);
 
-        return $renderedView->fragmentIf($request->ajax(), 'loan-list');
+        return $renderedView->fragmentIf($request->ajax(), $filters['fragment'] ?? 'loan-list');
     }
 
     public function printReport(Request $request): View
@@ -88,20 +105,24 @@ class ManagePeminjaman extends Controller
             : ['nullable', 'integer', Rule::in($reportYears)];
         $filters = $request->validate([
             'year' => $yearRules,
+            'month' => ['nullable', 'integer', 'between:1,12'],
             'tab' => ['nullable', 'in:pending,borrowed,history'],
         ]);
         $year = (int) ($filters['year'] ?? ($reportYears[0] ?? now()->year));
+        $month = (int) ($filters['month'] ?? now()->month);
         $activeTab = $filters['tab'] ?? 'pending';
-        $monthlyLoans = $this->monthlyLoanSummary($year);
+        $weeklyLoans = $this->weeklyLoanSummary($year, $month);
         $backUrl = route('admin.peminjaman', array_filter([
             'tab' => $activeTab,
             'year' => $reportYears === [] ? null : $year,
+            'month' => $month,
         ], static fn (mixed $value): bool => $value !== null));
 
         return view('pages.admin.peminjaman', [
             'backUrl' => $backUrl,
             'isPrintPreview' => true,
-            'monthlyLoans' => $monthlyLoans,
+            'month' => $month,
+            'weeklyLoans' => $weeklyLoans,
             'year' => $year,
         ]);
     }
@@ -129,29 +150,47 @@ class ManagePeminjaman extends Controller
     }
 
     /**
-     * @return Collection<int, array{label: string, total: int}>
+     * @return Collection<int, array{label: string, date_range: string, total: int}>
      */
-    private function monthlyLoanSummary(int $year): Collection
+    private function weeklyLoanSummary(int $year, int $month): Collection
     {
-        $yearStart = now()->setDate($year, 1, 1)->startOfDay();
-        $yearEnd = $yearStart->copy()->endOfYear();
-        $monthExpression = match (DB::connection()->getDriverName()) {
-            'sqlite' => "strftime('%m', tanggal_pengajuan)",
-            'pgsql' => 'EXTRACT(MONTH FROM tanggal_pengajuan)::integer',
-            'sqlsrv' => 'MONTH(tanggal_pengajuan)',
-            default => "DATE_FORMAT(tanggal_pengajuan, '%m')",
+        $periodStart = now()->setDate($year, $month, 1)->startOfDay();
+        $periodEnd = $periodStart->copy()->endOfMonth()->endOfDay();
+        $daysInMonth = (int) $periodStart->format('t');
+        $weekCount = intdiv($daysInMonth + 6, 7);
+        $dateExpression = match (DB::connection()->getDriverName()) {
+            'sqlite' => 'DATE(peminjaman.tanggal_pengajuan)',
+            'pgsql', 'sqlsrv' => 'CAST(peminjaman.tanggal_pengajuan AS DATE)',
+            default => 'DATE(peminjaman.tanggal_pengajuan)',
         };
-        $monthlyTotals = DB::table('peminjaman')
-            ->whereBetween('tanggal_pengajuan', [$yearStart, $yearEnd])
-            ->selectRaw("{$monthExpression} as month, COUNT(*) as total")
-            ->groupBy('month')
-            ->pluck('total', 'month');
+        $dailyTotals = DB::table('detail_peminjaman')
+            ->join('peminjaman', 'peminjaman.peminjaman_id', '=', 'detail_peminjaman.peminjaman_id')
+            ->whereIn('detail_peminjaman.status', ['pending', 'dipinjam', 'dikembalikan'])
+            ->whereBetween('peminjaman.tanggal_pengajuan', [$periodStart, $periodEnd])
+            ->selectRaw("{$dateExpression} as report_date, SUM(detail_peminjaman.jumlah_pinjam) as total")
+            ->groupByRaw($dateExpression)
+            ->get();
+        $weeklyTotals = array_fill(1, $weekCount, 0);
 
-        return collect(range(1, 12))
-            ->map(static fn (int $month): array => [
-                'label' => $yearStart->copy()->addMonths($month - 1)->translatedFormat('M'),
-                'total' => (int) ($monthlyTotals[(string) $month] ?? $monthlyTotals[sprintf('%02d', $month)] ?? 0),
-            ]);
+        foreach ($dailyTotals as $dailyTotal) {
+            $day = (int) substr((string) $dailyTotal->report_date, 8, 2);
+            $weekNumber = intdiv($day - 1, 7) + 1;
+            $weeklyTotals[$weekNumber] += (int) $dailyTotal->total;
+        }
+
+        $monthLabel = $periodStart->translatedFormat('M');
+
+        return collect(range(1, $weekCount))
+            ->map(static function (int $weekNumber) use ($daysInMonth, $monthLabel, $weeklyTotals): array {
+                $weekStart = (($weekNumber - 1) * 7) + 1;
+                $weekEnd = min($daysInMonth, $weekNumber * 7);
+
+                return [
+                    'label' => 'Minggu '.$weekNumber,
+                    'date_range' => $weekStart.'-'.$weekEnd.' '.$monthLabel,
+                    'total' => $weeklyTotals[$weekNumber],
+                ];
+            });
     }
 
     public function scan(ScanPeminjamanRequest $request): JsonResponse
@@ -160,7 +199,7 @@ class ManagePeminjaman extends Controller
         abort_unless($admin instanceof User, 403);
 
         $code = $request->validated('code');
-        $loanId = DB::transaction(function () use ($admin, $code): string {
+        $loanId = DB::transaction(function () use ($code): string {
             $loan = Peminjaman::query()
                 ->where('kode_peminjaman', $code)
                 ->lockForUpdate()
@@ -172,17 +211,21 @@ class ManagePeminjaman extends Controller
                 ]);
             }
 
-            $this->confirmLoan($loan->peminjaman_id, $admin);
+            $details = $this->lockLoanDetails($loan);
+            $this->ensureLoanCanBeConfirmed($loan, $details);
 
             return $loan->peminjaman_id;
         }, 3);
 
-        session()->flash('success', "Peminjaman {$code} berhasil dikonfirmasi.");
+        session()->flash('success', 'QR berhasil dipindai. Silakan pilih lokasi pengambilan barang.');
 
         return response()->json([
-            'message' => 'QR berhasil dipindai. Peminjaman telah dikonfirmasi.',
+            'message' => 'QR berhasil dipindai. Silakan pilih lokasi pengambilan barang.',
             'loan_id' => $loanId,
-            'redirect_url' => route('admin.peminjaman', ['tab' => 'borrowed'], false),
+            'redirect_url' => route('admin.peminjaman', [
+                'tab' => 'pending',
+                'confirm' => $loanId,
+            ], false),
         ]);
     }
 
@@ -265,41 +308,67 @@ class ManagePeminjaman extends Controller
             $this->ensureLoanHasStatus($loan, $details, 'dipinjam');
 
             $expectedIds = $details->pluck('detail_peminjaman_id')->sort()->values()->all();
-            $receivedIds = collect(array_keys($validated['conditions']))->sort()->values()->all();
-            $receivedQuantityIds = collect(array_keys($validated['quantities']))->sort()->values()->all();
+            $receivedReturnIds = collect(array_keys($validated['returns']))->sort()->values()->all();
 
-            if ($expectedIds !== $receivedIds || $expectedIds !== $receivedQuantityIds) {
+            if ($expectedIds !== $receivedReturnIds) {
                 throw ValidationException::withMessages([
-                    'conditions' => 'Data kondisi atau jumlah barang tidak lengkap. Muat ulang halaman lalu coba lagi.',
+                    'returns' => 'Data kondisi barang tidak lengkap. Muat ulang halaman lalu coba lagi.',
                 ]);
             }
 
             // ASVS 2.2.1/2.2.2 and 2.3.3: require the complete locked loan balance to be returned atomically.
             foreach ($details as $detail) {
-                $quantity = (int) $validated['quantities'][$detail->detail_peminjaman_id];
+                $returnRows = $validated['returns'][$detail->detail_peminjaman_id];
+                $quantity = array_sum(array_map(
+                    static fn (array $returnRow): int => (int) $returnRow['quantity'],
+                    $returnRows,
+                ));
                 $remainingQuantity = $detail->jumlah_pinjam - $detail->jumlah_kembali;
 
-                if ($quantity !== $remainingQuantity) {
+                if ($remainingQuantity < 1 || $quantity !== $remainingQuantity) {
+                    $itemName = $detail->barang?->nama_barang ?? 'Barang tersebut';
+                    $message = $remainingQuantity < 1
+                        ? "Pengembalian {$itemName} sudah tidak memiliki jumlah yang tersisa."
+                        : ($quantity > $remainingQuantity
+                            ? "Jumlah kembali untuk {$itemName} tidak boleh melebihi {$remainingQuantity} unit yang masih dipinjam."
+                            : "Jumlah kembali untuk {$itemName} tidak boleh kurang dari {$remainingQuantity} unit yang masih dipinjam.");
+
                     throw ValidationException::withMessages([
-                        'quantities' => 'Semua barang pada pengajuan ini harus dikembalikan sekaligus.',
+                        'returns.'.$detail->detail_peminjaman_id => $message,
                     ]);
                 }
 
-                $condition = $validated['conditions'][$detail->detail_peminjaman_id];
-                $this->restoreReservation(
-                    $loan,
-                    $detail,
-                    $admin,
-                    'Pengembalian barang: '.$condition,
-                    $condition,
-                    $quantity,
-                );
+                $returnedConditions = [];
+                $conditionQuantities = [];
+                foreach ($returnRows as $returnRow) {
+                    $condition = $returnRow['condition'];
+                    $conditionQuantities[$condition] = ($conditionQuantities[$condition] ?? 0)
+                        + (int) $returnRow['quantity'];
+                }
+
+                foreach (['baik', 'rusak_ringan', 'rusak_berat', 'hilang'] as $condition) {
+                    $conditionQuantity = $conditionQuantities[$condition] ?? 0;
+                    if ($conditionQuantity === 0) {
+                        continue;
+                    }
+
+                    $this->restoreReservation(
+                        $loan,
+                        $detail,
+                        $admin,
+                        'Pengembalian barang: '.$condition,
+                        $condition,
+                        $conditionQuantity,
+                    );
+                    $returnedConditions[] = $condition;
+                }
+
                 $detail->jumlah_kembali += $quantity;
                 $detail->status = $detail->jumlah_kembali === $detail->jumlah_pinjam
                     ? 'dikembalikan'
                     : 'dipinjam';
                 $detail->tanggal_kembali = $detail->status === 'dikembalikan' ? now() : null;
-                $detail->kondisi_kembali = $condition;
+                $detail->kondisi_kembali = count($returnedConditions) === 1 ? $returnedConditions[0] : null;
                 $detail->catatan_kembali = $validated['note'] ?? null;
                 $detail->save();
             }
@@ -350,13 +419,16 @@ class ManagePeminjaman extends Controller
     {
         $filters = $request->validate([
             'year' => ['required', 'integer', 'min:2000', 'max:2100'],
+            'month' => ['nullable', 'integer', 'between:1,12'],
         ]);
         $year = (int) $filters['year'];
+        $month = (int) ($filters['month'] ?? now()->month);
+        $periodStart = now()->setDate($year, $month, 1)->startOfDay();
         $loans = Peminjaman::query()
             ->with(['akun', 'detailPeminjamans.barang'])
             ->whereBetween('tanggal_pengajuan', [
-                now()->setDate($year, 1, 1)->startOfDay(),
-                now()->setDate($year, 12, 31)->endOfDay(),
+                $periodStart,
+                $periodStart->copy()->endOfMonth()->endOfDay(),
             ])
             ->orderBy('tanggal_pengajuan')
             ->get();
@@ -374,7 +446,10 @@ class ManagePeminjaman extends Controller
             ]);
         });
 
-        return Excel::download(new PeminjamanExport($rows), "laporan-peminjaman-{$year}.xlsx");
+        return Excel::download(
+            new PeminjamanExport($rows),
+            sprintf('laporan-peminjaman-%d-%02d.xlsx', $year, $month),
+        );
     }
 
     /**
@@ -389,13 +464,7 @@ class ManagePeminjaman extends Controller
         DB::transaction(function () use ($admin, $loanId, $selectedAllocations, $requireAllocationSelection): void {
             $loan = Peminjaman::query()->whereKey($loanId)->lockForUpdate()->firstOrFail();
             $details = $this->lockLoanDetails($loan);
-            $this->ensureLoanHasStatus($loan, $details, 'pending');
-
-            if ($loan->hasCancellationRequest()) {
-                throw ValidationException::withMessages([
-                    'peminjaman' => 'Pengajuan ini memiliki permintaan pembatalan dan tidak dapat dikonfirmasi.',
-                ]);
-            }
+            $this->ensureLoanCanBeConfirmed($loan, $details);
 
             $unknownDetails = array_diff(array_keys($selectedAllocations), $details->pluck('detail_peminjaman_id')->all());
             if ($unknownDetails !== []) {
@@ -429,14 +498,17 @@ class ManagePeminjaman extends Controller
         }, 3);
     }
 
+    /**
+     * @param  array<string, int|string>|null  $selectedLocationQuantities
+     */
     private function reallocateReservation(
         Peminjaman $loan,
         DetailPeminjaman $detail,
         User $admin,
-        ?array $selectedRoomQuantities,
+        ?array $selectedLocationQuantities,
         bool $requireAllocationSelection,
     ): void {
-        // ASVS 2.2.1/2.2.2 and 2.3.3/2.3.4: validate room allocations against locked stock and move reservations atomically.
+        // ASVS 2.2.1/2.2.2 and 2.3.3/2.3.4: validate selected locations against locked stock before moving reservations.
         $locations = LokasiBarang::query()
             ->with('ruangan')
             ->where('barang_id', $detail->barang_id)
@@ -448,7 +520,7 @@ class ManagePeminjaman extends Controller
             ->get();
 
         if ($locations->isEmpty()) {
-            if ($selectedRoomQuantities !== null) {
+            if ($selectedLocationQuantities !== null) {
                 throw ValidationException::withMessages([
                     "allocations.{$detail->detail_peminjaman_id}" => 'Barang ini tidak memiliki lokasi stok yang dapat dipilih.',
                 ]);
@@ -467,7 +539,7 @@ class ManagePeminjaman extends Controller
             ->get();
 
         if ($reservations->isEmpty()) {
-            if ($selectedRoomQuantities !== null) {
+            if ($selectedLocationQuantities !== null) {
                 throw ValidationException::withMessages([
                     "allocations.{$detail->detail_peminjaman_id}" => 'Lokasi reservasi barang ini belum tercatat.',
                 ]);
@@ -483,7 +555,7 @@ class ManagePeminjaman extends Controller
         }
 
         if ($reservations->contains(static fn (LogMutasiBarang $reservation): bool => $reservation->ruangan_id === null)) {
-            if ($selectedRoomQuantities !== null) {
+            if ($selectedLocationQuantities !== null) {
                 throw ValidationException::withMessages([
                     "allocations.{$detail->detail_peminjaman_id}" => 'Lokasi reservasi barang ini tidak dapat dipastikan.',
                 ]);
@@ -492,52 +564,70 @@ class ManagePeminjaman extends Controller
             return;
         }
 
-        if ($selectedRoomQuantities === null) {
+        if ($selectedLocationQuantities === null) {
             if ($requireAllocationSelection) {
                 throw ValidationException::withMessages([
-                    "allocations.{$detail->detail_peminjaman_id}" => 'Tentukan jumlah pengambilan dari tiap ruangan.',
+                    "allocations.{$detail->detail_peminjaman_id}" => 'Tentukan jumlah pengambilan dari tiap lokasi penyimpanan.',
                 ]);
             }
 
             return;
         }
 
-        $reservedByRoom = $reservations
-            ->groupBy('ruangan_id')
-            ->map(static fn (Collection $roomReservations): int => (int) $roomReservations->sum('jumlah'));
-        $locationsByRoom = $locations
+        $reservedByLocation = collect();
+        foreach ($reservations as $reservation) {
+            $location = $this->findLockedReservationLocation($locations, $reservation);
+            if (! $location) {
+                throw ValidationException::withMessages([
+                    "allocations.{$detail->detail_peminjaman_id}" => 'Lokasi reservasi barang ini tidak dapat dipastikan.',
+                ]);
+            }
+
+            $locationId = $location->lokasi_barang_id;
+            $reservedByLocation->put(
+                $locationId,
+                (int) ($reservedByLocation->get($locationId, 0) + $reservation->jumlah),
+            );
+        }
+
+        $locationsById = $locations
             ->filter(static fn (LokasiBarang $location): bool => $location->ruangan !== null)
-            ->groupBy('ruangan_id');
-        $availableByRoom = $locationsByRoom
-            ->map(static fn (Collection $roomLocations, string $roomId): int => (int) $roomLocations->sum('stok_tersedia') + (int) ($reservedByRoom[$roomId] ?? 0));
-        $selectedRoomQuantities = collect($selectedRoomQuantities)
+            ->keyBy('lokasi_barang_id');
+        $availableByLocation = $locationsById
+            ->map(fn (LokasiBarang $location): int => (int) $location->stok_tersedia
+                + (int) $reservedByLocation->get($location->lokasi_barang_id, 0));
+        $selectedLocationQuantities = collect($selectedLocationQuantities)
             ->map(static fn (int|string $quantity): int => (int) $quantity)
             ->sortKeys();
-        $validRoomIds = $locationsByRoom->keys()->map(static fn (string $roomId): string => $roomId)->all();
-        if (array_diff(array_map('strval', $selectedRoomQuantities->keys()->all()), $validRoomIds) !== []) {
+        $validLocationIds = $locationsById->keys()->map(static fn (string $locationId): string => $locationId)->all();
+        if (array_diff(array_map('strval', $selectedLocationQuantities->keys()->all()), $validLocationIds) !== []) {
             throw ValidationException::withMessages([
-                "allocations.{$detail->detail_peminjaman_id}" => 'Pilih ruangan yang memiliki stok untuk barang ini.',
+                "allocations.{$detail->detail_peminjaman_id}" => 'Pilih lokasi penyimpanan yang memiliki stok untuk barang ini.',
             ]);
         }
 
-        if ($selectedRoomQuantities->sum() !== $detail->jumlah_pinjam) {
+        $allocatedQuantity = $selectedLocationQuantities->sum();
+        if ($allocatedQuantity !== $detail->jumlah_pinjam) {
+            $itemName = $detail->barang?->nama_barang ?? 'Barang tersebut';
+
+            // ASVS 1.2.1: Keep this validation feedback text-only; the toast renders message parts with x-text.
             throw ValidationException::withMessages([
-                "allocations.{$detail->detail_peminjaman_id}" => 'Jumlah yang dibagi per ruangan harus sama dengan jumlah barang yang dipinjam.',
+                "allocations.{$detail->detail_peminjaman_id}" => "Total alokasi {$itemName} dari seluruh lokasi penyimpanan adalah {$allocatedQuantity} unit, sedangkan jumlah yang diajukan adalah {$detail->jumlah_pinjam} unit.",
             ]);
         }
 
-        foreach ($selectedRoomQuantities as $roomId => $quantity) {
-            if ($quantity > (int) ($availableByRoom[$roomId] ?? 0)) {
+        foreach ($selectedLocationQuantities as $locationId => $quantity) {
+            if ($quantity > (int) ($availableByLocation[$locationId] ?? 0)) {
                 throw ValidationException::withMessages([
-                    "allocations.{$detail->detail_peminjaman_id}" => 'Jumlah pengambilan melebihi stok yang tersedia di salah satu ruangan.',
+                    "allocations.{$detail->detail_peminjaman_id}" => 'Jumlah pengambilan melebihi stok yang tersedia di salah satu lokasi.',
                 ]);
             }
         }
 
-        $selectedRoomQuantities = $selectedRoomQuantities
+        $selectedLocationQuantities = $selectedLocationQuantities
             ->filter(static fn (int $quantity): bool => $quantity > 0);
-        $currentQuantitiesByRoom = $reservedByRoom->sortKeys();
-        if ($currentQuantitiesByRoom->all() === $selectedRoomQuantities->all()) {
+        $currentQuantitiesByLocation = $reservedByLocation->sortKeys();
+        if ($currentQuantitiesByLocation->all() === $selectedLocationQuantities->sortKeys()->all()) {
             return;
         }
 
@@ -580,49 +670,36 @@ class ManagePeminjaman extends Controller
             $reservation->oleh_akun_id = $admin->akun_id;
             $reservation->stok_sebelum = $sourceAllocation['stock_before'];
             $reservation->stok_sesudah = $sourceAllocation['location']->stok_tersedia;
-            $reservation->keterangan = 'Reservasi peminjaman dialihkan sesuai pilihan ruangan admin.';
+            $reservation->keterangan = 'Reservasi peminjaman dialihkan sesuai pilihan lokasi admin.';
             $reservation->save();
         }
 
-        foreach ($selectedRoomQuantities as $roomId => $roomQuantity) {
-            $remainingQuantity = $roomQuantity;
-            foreach ($locationsByRoom[$roomId] as $location) {
-                if ($remainingQuantity === 0) {
-                    break;
-                }
-
-                $allocatedQuantity = min($remainingQuantity, $location->stok_tersedia);
-                if ($allocatedQuantity === 0) {
-                    continue;
-                }
-
-                $stockBefore = $location->stok_tersedia;
-                $location->stok_tersedia -= $allocatedQuantity;
-                $location->save();
-
-                LogMutasiBarang::query()->create([
-                    'barang_id' => $detail->barang_id,
-                    'ruangan_id' => $location->ruangan_id,
-                    'lemari_asal_id' => $location->lemari_id,
-                    'akun_id' => $loan->akun_id,
-                    'oleh_akun_id' => $admin->akun_id,
-                    'detail_peminjaman_id' => $detail->detail_peminjaman_id,
-                    'tipe' => 'dipinjam',
-                    'jumlah' => $allocatedQuantity,
-                    'stok_sebelum' => $stockBefore,
-                    'stok_sesudah' => $location->stok_tersedia,
-                    'keterangan' => LogMutasiBarang::keteranganWithToolbox(self::RESERVATION_NOTE, $location->toolbox_id),
-                    'created_at' => now(),
-                ]);
-
-                $remainingQuantity -= $allocatedQuantity;
-            }
-
-            if ($remainingQuantity > 0) {
+        foreach ($selectedLocationQuantities as $locationId => $quantity) {
+            $location = $locationsById->get($locationId);
+            if (! $location || $quantity > $location->stok_tersedia) {
                 throw ValidationException::withMessages([
-                    "allocations.{$detail->detail_peminjaman_id}" => 'Stok ruangan berubah. Muat ulang halaman sebelum mencoba lagi.',
+                    "allocations.{$detail->detail_peminjaman_id}" => 'Stok lokasi berubah. Muat ulang halaman sebelum mencoba lagi.',
                 ]);
             }
+
+            $stockBefore = $location->stok_tersedia;
+            $location->stok_tersedia -= $quantity;
+            $location->save();
+
+            LogMutasiBarang::query()->create([
+                'barang_id' => $detail->barang_id,
+                'ruangan_id' => $location->ruangan_id,
+                'lemari_asal_id' => $location->lemari_id,
+                'akun_id' => $loan->akun_id,
+                'oleh_akun_id' => $admin->akun_id,
+                'detail_peminjaman_id' => $detail->detail_peminjaman_id,
+                'tipe' => 'dipinjam',
+                'jumlah' => $quantity,
+                'stok_sebelum' => $stockBefore,
+                'stok_sesudah' => $location->stok_tersedia,
+                'keterangan' => LogMutasiBarang::keteranganWithToolbox(self::RESERVATION_NOTE, $location->toolbox_id),
+                'created_at' => now(),
+            ]);
         }
     }
 
@@ -648,6 +725,20 @@ class ManagePeminjaman extends Controller
             ->orderBy('barang_id')
             ->lockForUpdate()
             ->get();
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Collection<int, DetailPeminjaman>  $details
+     */
+    private function ensureLoanCanBeConfirmed(Peminjaman $loan, \Illuminate\Database\Eloquent\Collection $details): void
+    {
+        $this->ensureLoanHasStatus($loan, $details, 'pending');
+
+        if ($loan->hasCancellationRequest()) {
+            throw ValidationException::withMessages([
+                'peminjaman' => 'Pengajuan ini memiliki permintaan pembatalan dan tidak dapat dikonfirmasi.',
+            ]);
+        }
     }
 
     /**

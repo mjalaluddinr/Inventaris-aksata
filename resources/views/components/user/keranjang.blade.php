@@ -51,7 +51,7 @@
         :disabled="selectedCartItems.length === 0 || isOpeningApply"
         :aria-busy="isOpeningApply"
         class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#00d69f] px-4 py-3 text-sm font-bold text-[#004d43] transition hover:bg-[#36e9b3] disabled:cursor-wait disabled:opacity-60">
-        <iconify-icon x-show="!isOpeningApply" icon="mdi:send-check-outline" aria-hidden="true"></iconify-icon>
+        <iconify-icon x-show="!isOpeningApply" icon="mdi:check-circle-outline" aria-hidden="true"></iconify-icon>
         <iconify-icon x-show="isOpeningApply" icon="mdi:loading" class="animate-spin text-lg" aria-hidden="true"></iconify-icon>
         <span x-text="isOpeningApply ? 'Membuka formulir...' : 'Ajukan Peminjaman'"></span>
       </button>

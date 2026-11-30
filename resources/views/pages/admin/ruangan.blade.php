@@ -11,13 +11,13 @@
     }
 
     .ruangan-primary-button {
-      background: #00b19c;
-      border: 1px solid #009f91;
-      color: #fff;
+      background: #00E39A;
+      border: 1px solid #00E39A;
+      color: #003F38;
     }
 
     .ruangan-primary-button:hover {
-      background: #009a87;
+      background: #00CD89;
     }
 
     .ruangan-modal-backdrop {
@@ -371,8 +371,8 @@
         @if(auth()->user()?->canManageInventory())
         <div class="flex flex-wrap gap-2">
           <button type="button" @click="createRuangan()"
-            class="ruangan-primary-button inline-flex items-center gap-2 rounded-lg border border-[#009F91] bg-sidebar-start px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#009a87] focus:outline-none focus:ring-2 focus:ring-sidebar-start focus:ring-offset-2">
-            <iconify-icon icon="mdi:office-building-plus-outline" width="18" aria-hidden="true"></iconify-icon>
+            class="ruangan-primary-button inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold shadow-sm transition focus:outline-none focus:ring-2 focus:ring-[#00E39A] focus:ring-offset-2">
+            <span class="text-base font-bold leading-none" aria-hidden="true">+</span>
             Tambah Ruangan
           </button>
         </div>
@@ -382,7 +382,7 @@
               width="17" class="block text-slate-400"></iconify-icon></span>
           <input type="search" name="search" x-model="searchQuery" @input="searchRuangan()"
             maxlength="100" placeholder="Cari Ruangan..."
-            class="w-full rounded-lg border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm leading-5 text-slate-800 shadow-sm placeholder:text-slate-400 focus:border-[#08A9D6] focus:outline-none focus:ring-2 focus:ring-[#08A9D6]/20">
+            class="w-full rounded-lg border border-slate-300 bg-transparent py-2 pl-9 pr-3 text-sm leading-5 text-slate-800 shadow-sm placeholder:text-slate-400 focus:border-[#08A9D6] focus:outline-none focus:ring-2 focus:ring-[#08A9D6]/20">
         </label>
       </div>
 
@@ -432,7 +432,7 @@
             </a>
 
             @if(auth()->user()?->canManageInventory())
-            <div class="mt-4 flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <div class="mt-4 flex justify-end gap-2 border-t border-slate-100 pt-3">
               <button type="button"
                 data-ruangan="{{ json_encode([
                     'ruangan_id' => $ruangan->ruangan_id,
@@ -440,15 +440,21 @@
                     'nama_ruangan' => $ruangan->nama_ruangan,
                     'keterangan' => $ruangan->keterangan,
                 ], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_HEX_TAG) }}"
-                class="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:border-sky-400 hover:text-sky-700 focus:outline-none focus:ring-2 focus:ring-sky-400">
-                <iconify-icon icon="mdi:pencil" width="15"></iconify-icon> Edit
+                aria-label="Edit {{ $ruangan->nama_ruangan }}" title="Edit ruangan"
+                class="group/action inline-flex h-10 w-10 shrink-0 flex-row items-center justify-start gap-0 overflow-hidden whitespace-nowrap rounded-xl border-2 border-[#00bfa5] bg-[#d6f7ed] px-2 text-[#006859] transition-[width,gap,background-color] duration-200 ease-out hover:w-24 hover:gap-2 hover:bg-[#c5f1e4] focus-visible:w-24 focus-visible:gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#008b7a] focus-visible:ring-offset-2">
+                <iconify-icon icon="boxicons:edit-alt-filled" width="20" aria-hidden="true"></iconify-icon>
+                <span aria-hidden="true"
+                  class="max-w-0 overflow-hidden whitespace-nowrap text-xs font-semibold opacity-0 transition-[max-width,opacity] duration-200 group-hover/action:max-w-12 group-hover/action:opacity-100 group-focus-within/action:max-w-12 group-focus-within/action:opacity-100">Edit</span>
               </button>
               <form action="{{ route('admin.ruangan.destroy', $ruangan->ruangan_id) }}" method="POST"
                 data-ruangan-delete-form data-nama="{{ $ruangan->nama_ruangan }}">
                 @csrf @method('DELETE')
                 <button type="submit"
-                  class="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-rose-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:border-rose-300 hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-400">
-                  <iconify-icon icon="mdi:delete-outline" width="16" aria-hidden="true"></iconify-icon> Hapus
+                  aria-label="Hapus {{ $ruangan->nama_ruangan }}" title="Hapus ruangan"
+                  class="group/action inline-flex h-10 w-10 shrink-0 flex-row items-center justify-start gap-0 overflow-hidden whitespace-nowrap rounded-xl border-2 border-[#e11d48] bg-[#fce4e6] px-2 text-[#be123c] transition-[width,gap,background-color] duration-200 ease-out hover:w-24 hover:gap-2 hover:bg-[#fecdd3] focus-visible:w-24 focus-visible:gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e11d48] focus-visible:ring-offset-2">
+                  <iconify-icon icon="bxs:trash" width="20" aria-hidden="true"></iconify-icon>
+                  <span aria-hidden="true"
+                    class="max-w-0 overflow-hidden whitespace-nowrap text-xs font-semibold opacity-0 transition-[max-width,opacity] duration-200 group-hover/action:max-w-12 group-hover/action:opacity-100 group-focus-within/action:max-w-12 group-focus-within/action:opacity-100">Hapus</span>
                 </button>
               </form>
             </div>
@@ -507,13 +513,14 @@
           </template>
 
           <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-            <div class="flex items-center gap-3">
-              <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
-                <iconify-icon
-                  :icon="modalMode === 'create' ? 'mdi:office-building-plus-outline' : 'mdi:office-building-outline'"
-                  width="22" aria-hidden="true"></iconify-icon>
+            <div class="flex items-center gap-2">
+              <span x-show="modalMode === 'create'" class="text-base font-bold leading-none text-slate-900"
+                aria-hidden="true">+</span>
+              <span x-show="modalMode !== 'create'"
+                class="flex h-10 w-10 items-center justify-center rounded-lg bg-sky-50 text-sky-700">
+                <iconify-icon icon="mdi:office-building-outline" width="22" aria-hidden="true"></iconify-icon>
               </span>
-              <h2 class="text-base font-semibold text-slate-800"
+              <h2 class="text-base font-semibold text-slate-900"
                 x-text="modalMode === 'create' ? 'Tambah Ruangan' : 'Edit Ruangan'"></h2>
             </div>
             <button type="button" @click="closeAccountModal()"
@@ -548,11 +555,10 @@
             <button type="button" @click="closeAccountModal()"
               class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-400">Batal              </button>
               <button type="submit" :disabled="formBusy" :aria-busy="formBusy.toString()"
-                class="admin-submit-button ruangan-primary-button inline-flex items-center justify-center gap-2 rounded-md border border-[#009F91] bg-sidebar-start px-4 py-2 text-sm font-semibold text-white shadow-sm transition focus:outline-none focus:ring-2 focus:ring-sidebar-start focus:ring-offset-2">
+                class="admin-submit-button ruangan-primary-button inline-flex items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-semibold shadow-sm transition focus:outline-none focus:ring-2 focus:ring-[#00E39A] focus:ring-offset-2">
               <iconify-icon x-show="formBusy" icon="mdi:loading" class="animate-spin text-lg" aria-hidden="true"></iconify-icon>
-              <iconify-icon x-show="!formBusy"
-                :icon="modalMode === 'create' ? 'mdi:content-save-plus-outline' : 'mdi:content-save-edit-outline'"
-                width="18" aria-hidden="true"></iconify-icon>
+              <iconify-icon x-show="!formBusy && modalMode !== 'create'"
+                icon="mdi:content-save-edit-outline" width="18" aria-hidden="true"></iconify-icon>
               <span x-show="!formBusy" x-text="modalMode === 'create' ? 'Simpan Ruangan' : 'Simpan Perubahan'"></span>
               <span x-show="formBusy">Menyimpan...</span>
             </button>
@@ -589,7 +595,7 @@
             class="inline-flex min-w-28 items-center justify-center gap-2 rounded-md border border-rose-300 bg-rose-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-70">
             <iconify-icon x-show="formBusy" icon="mdi:loading" class="animate-spin" width="18"
               aria-hidden="true"></iconify-icon>
-            <iconify-icon x-show="!formBusy" icon="mdi:delete-outline" class="text-lg" aria-hidden="true"></iconify-icon>
+            <iconify-icon x-show="!formBusy" icon="bxs:trash" class="text-lg" aria-hidden="true"></iconify-icon>
             <span x-show="!formBusy">Ya, Hapus</span>
             <span x-show="formBusy">Menghapus...</span>
           </button>

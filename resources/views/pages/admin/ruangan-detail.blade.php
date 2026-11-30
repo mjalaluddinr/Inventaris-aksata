@@ -1,6 +1,4 @@
-<x-layout.admin
-  title="Ruangan - InvenTrack"
-  headerTitle="Ruangan"
+<x-layout.admin title="Ruangan - InvenTrack" headerTitle="Ruangan"
   headerDescription="Daftar ruangan sebagai acuan lokasi baku.">
   <div x-data="{
       selectedCabinetId: @js($ruangan->lemaris->first()?->lemari_id ?? 'lainnya'),
@@ -9,7 +7,7 @@
       async withdrawUsage(event) {
           const form = event.currentTarget;
           if (form.dataset.submitting === 'true') return;
-
+  
           form.dataset.submitting = 'true';
           const submitButton = form.querySelector('button[type=submit]');
           const originalLabel = submitButton?.textContent?.trim() ?? '';
@@ -18,7 +16,7 @@
               submitButton.setAttribute('aria-busy', 'true');
               submitButton.textContent = 'Menarik...';
           }
-
+  
           try {
               const response = await fetch(form.action, {
                   method: 'POST',
@@ -29,24 +27,24 @@
                   body: new FormData(form),
               });
               const data = await response.json().catch(() => null);
-              const validationMessage = data?.errors
-                  ? Object.values(data.errors).flat().find(Boolean)
-                  : null;
-
+              const validationMessage = data?.errors ?
+                  Object.values(data.errors).flat().find(Boolean) :
+                  null;
+  
               if (!response.ok || data?.success !== true) {
                   throw new Error(validationMessage || data?.message || 'Gagal menarik kembali barang.');
               }
-
+  
               const row = form.closest('tr');
               const body = row?.parentElement;
               row?.remove();
-
+  
               const remainingRows = body?.querySelectorAll('[data-other-row]') ?? [];
               this.hasOtherRows = remainingRows.length > 0;
               this.otherBarangCount = new Set(
                   Array.from(remainingRows, (remainingRow) => remainingRow.dataset.barangId)
               ).size;
-
+  
               window.showToast(data.message || 'Barang berhasil ditarik kembali.', 'success');
           } catch (error) {
               window.showToast(error?.message || 'Terjadi kesalahan sistem.', 'error');
@@ -59,13 +57,11 @@
               }
           }
       }
-    }"
-    class="-mx-8 -mt-8 -mb-8 min-h-[calc(100vh-8rem)] bg-[#E4FAF4] px-4 py-6 sm:px-8 sm:py-8">
+  }" class="-mx-8 -mt-8 -mb-8 min-h-[calc(100vh-8rem)] bg-[#E4FAF4] px-4 py-6 sm:px-8 sm:py-8">
     <div class="mx-auto w-full max-w-[1500px]">
       <div class="mb-6">
         <h2 class="text-lg font-bold text-[#064E3B]">
-          <a href="{{ route('admin.ruangan.index') }}"
-            aria-label="Kembali ke daftar ruangan"
+          <a href="{{ route('admin.ruangan.index') }}" aria-label="Kembali ke daftar ruangan"
             class="inline-flex items-center gap-2 rounded-md py-1 transition hover:text-[#00785F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00785F]">
             <iconify-icon icon="mdi:arrow-left" width="18" aria-hidden="true"></iconify-icon>
             {{ $ruangan->nama_ruangan }}
@@ -78,9 +74,9 @@
         @foreach ($ruangan->lemaris as $lemari)
           <button type="button" @click="selectedCabinetId = @js($lemari->lemari_id)"
             :aria-pressed="(selectedCabinetId === @js($lemari->lemari_id)).toString()"
-            :class="selectedCabinetId === @js($lemari->lemari_id)
-                ? 'border-[#00bfa5] ring-1 ring-[#00bfa5]'
-                : 'border-slate-200 hover:border-[#00bfa5]'"
+            :class="selectedCabinetId === @js($lemari->lemari_id) ?
+                'border-[#00bfa5] ring-1 ring-[#00bfa5]' :
+                'border-slate-200 hover:border-[#00bfa5]'"
             class="flex min-h-24 items-center gap-4 rounded-2xl border bg-white p-4 text-left shadow-[0_2px_5px_rgba(15,55,48,0.12)] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00785F]">
             <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#baf4e8] text-[#00785F]">
               <iconify-icon icon="mdi:wardrobe-outline" width="34" aria-hidden="true"></iconify-icon>
@@ -97,8 +93,9 @@
         <button type="button" @click="selectedCabinetId = 'lainnya'"
           :aria-pressed="(selectedCabinetId === 'lainnya').toString()"
           :class="selectedCabinetId === 'lainnya'
-              ? 'border-[#00bfa5] ring-1 ring-[#00bfa5]'
-              : 'border-slate-200 hover:border-[#00bfa5]'"
+              ?
+              'border-[#00bfa5] ring-1 ring-[#00bfa5]' :
+              'border-slate-200 hover:border-[#00bfa5]'"
           class="flex min-h-24 items-center gap-4 rounded-2xl border bg-white p-4 text-left shadow-[0_2px_5px_rgba(15,55,48,0.12)] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00785F]">
           <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[#baf4e8] text-[#00785F]">
             <iconify-icon icon="mdi:package-variant-closed" width="30" aria-hidden="true"></iconify-icon>
@@ -119,8 +116,8 @@
               <th scope="col" class="whitespace-nowrap px-4 py-3">Kode Barang</th>
               <th scope="col" class="px-4 py-3">Nama Barang</th>
               <th scope="col" class="px-4 py-3">Spesifikasi</th>
-              <th scope="col" class="whitespace-nowrap px-4 py-3 text-right">Stok Total</th>
-              <th scope="col" class="whitespace-nowrap px-4 py-3 text-right">Stok Tersedia</th>
+              <th scope="col" class="whitespace-nowrap px-4 py-3 text-right">Jumlah Total Barang Dilemari</th>
+              <th scope="col" class="whitespace-nowrap px-4 py-3 text-right">Jumlah Barang Tersedia Dilemari</th>
             </tr>
             <tr x-show="selectedCabinetId === 'lainnya'">
               <th scope="col" class="whitespace-nowrap px-4 py-3">Kode Barang</th>
@@ -155,8 +152,8 @@
             @endforeach
 
             @foreach ($ruangan->barangDipakais as $activeUsage)
-              <tr x-show="selectedCabinetId === 'lainnya'" data-other-row data-barang-id="{{ $activeUsage->barang_id }}"
-                class="bg-white text-slate-700">
+              <tr x-show="selectedCabinetId === 'lainnya'" data-other-row
+                data-barang-id="{{ $activeUsage->barang_id }}" class="bg-white text-slate-700">
                 <td class="whitespace-nowrap px-4 py-3">{{ $activeUsage->barang->kode_barang }}</td>
                 <td class="px-4 py-3 font-medium">{{ $activeUsage->barang->nama_barang }}</td>
                 <td class="px-4 py-3">{{ $activeUsage->barang->spesifikasi ?: '—' }}</td>
@@ -185,8 +182,8 @@
             @endforeach
 
             @foreach ($ruangan->lokasiBarangs as $lokasiBarang)
-              <tr x-show="selectedCabinetId === 'lainnya'" data-other-row data-barang-id="{{ $lokasiBarang->barang_id }}"
-                class="bg-white text-slate-700">
+              <tr x-show="selectedCabinetId === 'lainnya'" data-other-row
+                data-barang-id="{{ $lokasiBarang->barang_id }}" class="bg-white text-slate-700">
                 <td class="whitespace-nowrap px-4 py-3">{{ $lokasiBarang->barang->kode_barang }}</td>
                 <td class="px-4 py-3 font-medium">{{ $lokasiBarang->barang->nama_barang }}</td>
                 <td class="px-4 py-3">{{ $lokasiBarang->barang->spesifikasi ?: '—' }}</td>

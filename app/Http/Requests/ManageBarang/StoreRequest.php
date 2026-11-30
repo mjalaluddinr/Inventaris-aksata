@@ -37,7 +37,7 @@ class StoreRequest extends FormRequest
             'locations.*.ruangan_id' => [
                 'required',
                 'uuid',
-                Rule::exists('ruangan', 'ruangan_id')->where(fn ($query) => $query->whereNull('deleted_at')),
+                Rule::exists('ruangan', 'ruangan_id'),
             ],
             'locations.*.lemari_id' => [
                 'nullable',
@@ -56,7 +56,8 @@ class StoreRequest extends FormRequest
                 'string',
                 Rule::exists('kategori', 'kategori_id')->where(fn ($query) => $query->whereNull('deleted_at')),
             ],
-            'nama_barang' => ['required', 'string', 'max:150'],
+            // ASVS 2.2.1/2.2.2: Reject duplicate item names at the server boundary.
+            'nama_barang' => ['required', 'string', 'max:150', Rule::unique('barang', 'nama_barang')],
             'satuan' => ['required', Rule::in(['PCS', 'METER', 'UNIT', 'BUAH', 'ROLL', 'SET'])],
             'stok_total' => ['required', 'integer', 'min:0'],
             'stok_tersedia' => ['required', 'integer', 'min:0', 'lte:stok_total'],
@@ -157,7 +158,7 @@ class StoreRequest extends FormRequest
             'locations.*.ruangan_id.required' => 'Ruangan wajib dipilih untuk setiap lokasi.',
             'locations.*.ruangan_id.exists' => 'Ruangan tidak ditemukan atau sudah tidak aktif.',
             'locations.*.lemari_id.exists' => 'Lemari tidak ditemukan atau sudah tidak aktif.',
-            'locations.*.toolbox_id.exists' => 'Wadah tidak ditemukan atau sudah tidak aktif.',
+            'locations.*.toolbox_id.exists' => 'Toolbox tidak ditemukan atau sudah tidak aktif.',
             'locations.*.stok_total.required' => 'Jumlah stok lokasi wajib diisi.',
             'locations.*.stok_total.integer' => 'Jumlah stok lokasi harus berupa bilangan bulat.',
             'locations.*.stok_total.min' => 'Jumlah stok lokasi tidak boleh kurang dari nol.',
@@ -167,6 +168,7 @@ class StoreRequest extends FormRequest
             'kategori_id.required' => 'Kategori wajib dipilih.',
             'kategori_id.exists' => 'Kategori tidak ditemukan atau sudah tidak aktif.',
             'nama_barang.required' => 'Nama barang wajib diisi.',
+            'nama_barang.unique' => 'Nama barang sudah digunakan.',
             'satuan.required' => 'Satuan wajib diisi.',
             'stok_total.required' => 'Jumlah barang wajib diisi.',
             'stok_tersedia.required' => 'Stok tersedia wajib diisi.',

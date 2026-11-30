@@ -205,7 +205,7 @@
       <label class="relative block w-full min-w-0 sm:ml-auto sm:w-72 sm:shrink-0">
         <span class="sr-only">Cari barang</span>
         <input type="search" name="q" value="{{ $search }}" placeholder="Cari barang..."
-          class="w-full rounded-full border border-[#92d9cd] bg-white py-2 pl-4 pr-10 text-xs outline-none transition focus:border-[#00a88f] focus:ring-2 focus:ring-[#00a88f]/20 sm:text-sm">
+          class="w-full rounded-full border border-[#92d9cd] bg-transparent py-2 pl-4 pr-10 text-xs outline-none transition focus:border-[#00a88f] focus:ring-2 focus:ring-[#00a88f]/20 sm:text-sm">
         <button type="submit" class="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-slate-500"
           aria-label="Cari"><iconify-icon icon="mdi:magnify" aria-hidden="true"></iconify-icon></button>
       </label>
@@ -220,10 +220,10 @@
       </div>
     @endif
     @if ($catalogItems->isNotEmpty())
-      <div class="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      <div class="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         @foreach ($catalogItems as $item)
           <article
-            class="catalog-scroll-reveal group relative flex min-h-44 flex-col overflow-hidden rounded-xl border border-[#c7e4dc] border-t-[5px] border-t-[#00b19c] bg-white shadow-[0_2px_4px_rgba(20,55,48,0.14)]"
+            class="catalog-scroll-reveal home-card-interaction group relative flex min-h-[clamp(22rem,28vw,24rem)] flex-col overflow-hidden rounded-xl border border-[#c7e4dc] border-t-[5px] border-t-[#00b19c] bg-white shadow-[0_2px_4px_rgba(20,55,48,0.14)]"
             data-stock-card="{{ $item->barang_id }}" data-stock-available="{{ (int) $item->stok_tersedia }}"
             data-stock-total="{{ (int) $item->stok_total }}"
             style="--catalog-card-delay: {{ min($loop->index * 40, 160) }}ms">
@@ -257,14 +257,15 @@
                 <span
                   class="max-w-[65%] truncate rounded-full bg-slate-100 px-2 py-1 text-[10px] font-medium text-slate-700">{{ $item->kategori?->nama_kategori ?? 'Tanpa kategori' }}</span>
                 <span data-stock-label
-                  class="rounded-full bg-[#d5f7ec] px-2.5 py-1 text-[10px] font-semibold text-[#16745e]">Tersedia</span>
+                  class="rounded-full px-2.5 py-1 text-[10px] font-semibold {{ $item->stok_tersedia > 0 ? 'bg-[#d5f7ec] text-[#16745e]' : 'bg-amber-100 text-amber-800' }}">{{ $item->stok_tersedia > 0 ? 'Tersedia' : 'Tidak tersedia' }}</span>
               </div>
-              <h2 class="mt-2 truncate text-sm font-bold text-slate-900" title="{{ $item->nama_barang }}">
+              <h2 class="mt-2 truncate text-xl font-bold text-slate-900" title="{{ $item->nama_barang }}">
                 {{ $item->nama_barang }}</h2>
+              <p class="mt-2 truncate text-base text-slate-600">{{ $item->spesifikasi ?: $item->satuan . ' / ' . $item->kondisi }}</p>
               <p class="mt-2 flex items-baseline gap-1.5"><strong data-stock-count
-                  class="text-xl font-extrabold text-[#006f62]">{{ number_format($item->stok_tersedia) }}</strong><span
-                  class="text-xs text-slate-500">/ {{ number_format($item->stok_total) }} tersedia</span></p>
-              <div data-stock-progress class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100"
+                  class="text-base font-extrabold text-[#006f62]">{{ number_format($item->stok_tersedia) }}</strong><span
+                  class="text-base text-slate-500">/ {{ number_format($item->stok_total) }} {{ $item->satuan }} tersedia</span></p>
+              <div data-stock-progress class="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100"
                 role="progressbar" aria-label="Stok tersedia {{ $item->nama_barang }}"
                 aria-valuenow="{{ $item->stok_tersedia }}" aria-valuemin="0"
                 aria-valuemax="{{ max($item->stok_total, 1) }}"><span data-stock-fill
@@ -272,14 +273,15 @@
                   style="width: {{ min(100, (int) round(($item->stok_tersedia / max($item->stok_total, 1)) * 100)) }}%"></span>
               </div>
               {{-- ASVS V1.2.3: @js safely serializes database values into Alpine expressions. --}}
-              <div class="mt-auto flex items-center justify-between gap-2 pt-3">
+              <div class="mt-auto flex items-center justify-between gap-3 pt-3">
                 <button type="button" data-stock-action data-stock-available="{{ (int) $item->stok_tersedia }}"
+                  @disabled($item->stok_tersedia <= 0) aria-disabled="{{ $item->stok_tersedia > 0 ? 'false' : 'true' }}"
                   @click="addToCart({ id: @js($item->barang_id), name: @js($item->nama_barang), stock: Number($el.dataset.stockAvailable), category: @js($item->kategori?->nama_kategori ?? 'Tanpa kategori') })"
-                  class="pointer-events-auto inline-flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-full bg-[#00d69f] px-2.5 py-2 text-xs font-bold text-[#003f38] transition hover:bg-[#36e9b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008b7a] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"><iconify-icon
-                    icon="mdi:cart-plus" aria-hidden="true"></iconify-icon>Keranjang</button>
+                  class="pointer-events-auto inline-flex min-h-8 w-[43%] flex-none items-center justify-center whitespace-nowrap rounded-lg bg-[#00d69f] px-2.5 py-1.5 text-sm font-bold text-[#003f38] transition hover:bg-[#36e9b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008b7a] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">+ Keranjang</button>
                 <button type="button" data-stock-action data-stock-available="{{ (int) $item->stok_tersedia }}"
+                  @disabled($item->stok_tersedia <= 0) aria-disabled="{{ $item->stok_tersedia > 0 ? 'false' : 'true' }}"
                   @click="openLoanModal({ id: @js($item->barang_id), name: @js($item->nama_barang), stock: Number($el.dataset.stockAvailable), category: @js($item->kategori?->nama_kategori ?? 'Tanpa kategori') })"
-                  class="pointer-events-auto flex-1 whitespace-nowrap rounded-full border border-slate-300 px-2 py-2 text-xs font-semibold text-slate-800 transition hover:border-[#00a88f] hover:text-[#007f70] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008b7a] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">Pinjam
+                  class="pointer-events-auto min-h-8 min-w-0 flex-1 whitespace-nowrap rounded-lg border border-slate-300 px-2 py-1.5 text-sm font-semibold text-slate-800 transition hover:border-[#00a88f] hover:text-[#007f70] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008b7a] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">Pinjam
                   Sekarang</button>
               </div>
             </div>

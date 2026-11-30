@@ -28,7 +28,8 @@
       }
     }
   </style>
-  <div x-data="{ visible: true }" x-init="window.setTimeout(() => visible = false, 4000)">
+  <div x-data="{ visible: true }"
+    x-init="window.setTimeout(() => visible = false, 4000)">
     <template x-teleport="body">
       <div x-show="visible"
         x-transition:enter="transition ease-out duration-500"

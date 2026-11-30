@@ -48,6 +48,11 @@
 
     html {
       scroll-padding-top: 5rem;
+      scroll-padding-bottom: 6rem;
+    }
+
+    #user-page-content main:focus {
+      outline: none;
     }
 
     @keyframes user-card-enter {
@@ -68,7 +73,7 @@
       }
 
       to {
-        transform: translateX(-50%);
+        transform: translateX(-25%);
       }
     }
 
@@ -129,7 +134,7 @@
     .category-track {
       display: flex;
       width: max-content;
-      animation: category-scroll 36s linear infinite;
+      animation: category-scroll 9s linear infinite;
     }
 
     .category-marquee:hover .category-track,
@@ -145,6 +150,65 @@
 
     .category-marquee::-webkit-scrollbar {
       display: none;
+    }
+
+    .user-mobile-tab {
+      display: flex;
+      min-height: 3.65rem;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.18rem;
+      border-radius: 1.05rem;
+      color: #66847c;
+      font-size: 0.7rem;
+      font-weight: 700;
+      transition: color 180ms ease, background-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+    }
+
+    .user-mobile-tab:active {
+      transform: scale(0.96);
+    }
+
+    .user-mobile-tab.is-active {
+      transform: translateY(-5px);
+      color: #007d68;
+    }
+
+    .user-mobile-tab-icon {
+      display: flex;
+      width: 2.5rem;
+      height: 2.5rem;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9999px;
+      transition: background-color 180ms ease, box-shadow 180ms ease, color 180ms ease;
+    }
+
+    .user-mobile-tab.is-active .user-mobile-tab-icon {
+      background: linear-gradient(145deg, #d9fbef, #effff8);
+      box-shadow: 0 4px 12px rgb(0 125 104 / 18%), inset 0 0 0 1px rgb(0 177 156 / 14%);
+    }
+
+    .user-mobile-tabs-inner {
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    .user-mobile-tab:focus-visible {
+      outline: 2px solid #00a98f;
+      outline-offset: 2px;
+    }
+
+    @media (min-width: 768px) {
+      html {
+        scroll-padding-bottom: 0;
+      }
+    }
+
+    @media (max-width: 767px) {
+      body {
+        padding-bottom: 5.75rem;
+      }
     }
 
     @media (max-width: 639px) {
@@ -173,11 +237,12 @@
 </head>
 
 <body x-data="userPortal()" x-init="initCart(); initCatalogAjax(); initHistoryAjax(); initStockRealtime(); @if(session('success')) window.showToast(@js(session('success')), 'success'); @elseif(session('error')) window.showToast(@js(session('error')), 'error'); @endif @foreach($errors->all() as $error) window.showToast(@js($error), 'error'); @endforeach @if (session('cart_cleared')) clearCart() @elseif (session('cart_items_submitted')) removeSubmittedItems(@js(session('cart_items_submitted'))) @endif"
-  @user-page-updated.window="initHistoryAjax()"
-  @user-page-navigating.window="window.clearTimeout(catalogSearchTimer); catalogRequestController?.abort(); historyRequestController?.abort()"
+@user-page-updated.window="cartOpen = false; initHistoryAjax()"
+  @user-page-navigating.window="window.clearTimeout(catalogSearchTimer); window.clearTimeout(historySearchTimer); catalogRequestController?.abort(); historyRequestController?.abort()"
   class="min-h-screen bg-[#e9faf5] font-sans text-[#153c36] antialiased">
   <div id="user-navigation-progress" class="user-navigation-progress" aria-hidden="true"><span></span></div>
   <x-auth.session-notice />
+  <x-auth.door-transition variant="logout" />
   <div x-data="globalToast" x-cloak x-show="visible"
     x-transition:enter="transition ease-out duration-200"
     x-transition:enter-start="translate-x-4 opacity-0"
@@ -298,11 +363,9 @@
               class="mt-1.5 block w-full rounded-lg border border-slate-200 bg-[#f7fbfa] px-3 py-2.5 text-sm font-normal text-slate-800 outline-none transition focus:border-[#00a88f] focus:ring-2 focus:ring-[#00a88f]/20"
             >
               <option value="harian">Harian</option>
-              <option value="praktik">Praktik</option>
               <option value="mingguan">Mingguan</option>
               <option value="bulanan">Bulanan</option>
               <option value="semesteran">Semesteran</option>
-              <option value="tahunan">Tahunan</option>
             </select>
           </label>
         </div>
@@ -347,6 +410,7 @@
         cartStorageKey: 'inventrack-user-cart-v1',
         catalogRequestController: null,
         catalogSearchTimer: null,
+        historySearchTimer: null,
         historyPollTimer: null,
         historyRequestController: null,
         stockPollTimer: null,
@@ -508,6 +572,16 @@
             this.loanModalOpen = false;
             this.refreshPageStocks();
             window.showToast(payload.message, 'success', 3500, 'Pengajuan berhasil');
+            if (typeof payload.redirect_url === 'string') {
+              const destination = new URL(payload.redirect_url, window.location.href);
+              if (destination.origin === window.location.origin) {
+                window.sessionStorage.setItem(
+                  'inventrack-loan-success',
+                  JSON.stringify({ message: payload.message, expiresAt: Date.now() + 10000 }),
+                );
+                window.location.assign(destination.href);
+              }
+            }
           } catch (error) {
             console.error('Failed to submit borrower loan.', error);
             this.showNotice('Pengajuan gagal dikirim. Periksa koneksi lalu coba lagi.');
@@ -632,7 +706,7 @@
             if (document.visibilityState === 'visible') {
               this.refreshPageStocks();
             }
-          }, 5000);
+          }, 2000);
           this.refreshPageStocks();
         },
         setStockRefreshStatus(message, isError = false) {
@@ -666,7 +740,7 @@
             stockCount.textContent = new Intl.NumberFormat('id-ID').format(stock);
           }
           if (stockLabel) {
-            stockLabel.textContent = isAvailable ? 'Tersedia' : 'Stok habis';
+            stockLabel.textContent = isAvailable ? 'Tersedia' : 'Tidak tersedia';
             stockLabel.classList.toggle('bg-[#d5f7ec]', isAvailable);
             stockLabel.classList.toggle('text-[#16745e]', isAvailable);
             stockLabel.classList.toggle('bg-amber-100', !isAvailable);
@@ -793,7 +867,9 @@
             }
 
             event.preventDefault();
-            this.loadHistory(destination, { updateHistory: true, animate: true });
+            window.clearTimeout(this.historySearchTimer);
+            this.historySearchTimer = null;
+            this.loadHistory(destination, { updateHistory: true, animate: false });
           });
           document.addEventListener('submit', event => {
             const form = event.target;
@@ -807,20 +883,44 @@
             }
 
             event.preventDefault();
+            window.clearTimeout(this.historySearchTimer);
+            this.historySearchTimer = null;
             const destination = new URL(form.action, window.location.href);
             destination.search = new URLSearchParams(new FormData(form)).toString();
             if (destination.href !== window.location.href) {
-              this.loadHistory(destination, { updateHistory: true, animate: true, abortPrevious: true });
+              this.loadHistory(destination, { updateHistory: true, animate: false, abortPrevious: true });
             }
           });
+          document.addEventListener('input', event => {
+            const input = event.target instanceof HTMLInputElement ? event.target : null;
+            const form = input?.form;
+            if (!input || input.name !== 'q' || !form?.matches('form[data-history-search]')) {
+              return;
+            }
+
+            window.clearTimeout(this.historySearchTimer);
+            this.historySearchTimer = window.setTimeout(() => {
+              this.historySearchTimer = null;
+              const destination = new URL(form.action, window.location.href);
+              destination.search = new URLSearchParams(new FormData(form)).toString();
+              this.loadHistory(destination, {
+                updateHistory: true,
+                animate: false,
+                abortPrevious: true,
+                replaceHistory: true,
+              });
+            }, 300);
+          });
           window.addEventListener('popstate', () => {
+            window.clearTimeout(this.historySearchTimer);
+            this.historySearchTimer = null;
             const url = new URL(window.location.href);
             if (
               document.getElementById('history-content')
               && url.origin === window.location.origin
               && url.pathname === this.historyPath
             ) {
-              this.loadHistory(url, { animate: true, abortPrevious: true });
+              this.loadHistory(url, { animate: false, abortPrevious: true });
             }
           });
 
@@ -828,7 +928,7 @@
             if (document.visibilityState === 'visible') {
               this.refreshHistory();
             }
-          }, 30000);
+          }, 2000);
         },
         async refreshHistory() {
           const url = new URL(window.location.href);
@@ -843,7 +943,7 @@
 
           await this.loadHistory(url, { onlyIfChanged: true });
         },
-        async loadHistory(destination, { updateHistory = false, animate = false, onlyIfChanged = false, abortPrevious = false } = {}) {
+        async loadHistory(destination, { updateHistory = false, animate = false, onlyIfChanged = false, abortPrevious = false, replaceHistory = false } = {}) {
           const currentHistory = document.getElementById('history-content');
           const url = new URL(destination, window.location.href);
           if (
@@ -893,6 +993,10 @@
               return;
             }
 
+            const activeSearch = document.activeElement?.matches('#history-content input[name="q"]') === true;
+            const searchSelection = activeSearch && document.activeElement instanceof HTMLInputElement
+              ? [document.activeElement.selectionStart, document.activeElement.selectionEnd]
+              : null;
             const scrollPosition = window.scrollY;
             const horizontalScrollPosition = window.scrollX;
             const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -910,9 +1014,16 @@
 
             currentHistory.replaceWith(nextHistory);
             window.Alpine.initTree(nextHistory);
+            if (activeSearch) {
+              const nextSearch = nextHistory.querySelector('input[name="q"]');
+              nextSearch?.focus({ preventScroll: true });
+              if (nextSearch && searchSelection && searchSelection[0] !== null && searchSelection[1] !== null) {
+                nextSearch.setSelectionRange(searchSelection[0], searchSelection[1]);
+              }
+            }
             window.scrollTo(horizontalScrollPosition, scrollPosition);
             if (updateHistory) {
-              window.history.pushState({ history: true }, '', url);
+              window.history[replaceHistory ? 'replaceState' : 'pushState']({ history: true }, '', url);
             }
 
             if (animate && !reduceMotion) {
@@ -1076,6 +1187,21 @@
           }
         },
         initCart() {
+          try {
+            const successNotice = JSON.parse(
+              sessionStorage.getItem('inventrack-loan-success') || 'null'
+            );
+            if (
+              successNotice
+              && typeof successNotice.message === 'string'
+              && Number.isFinite(successNotice.expiresAt)
+              && successNotice.expiresAt >= Date.now()
+            ) {
+              window.showToast(successNotice.message, 'success', 3500, 'Pengajuan berhasil');
+            }
+          } catch {}
+          sessionStorage.removeItem('inventrack-loan-success');
+
           try {
             const savedCart = JSON.parse(localStorage.getItem(this.cartStorageKey) || '[]');
             this.cart = Array.isArray(savedCart)

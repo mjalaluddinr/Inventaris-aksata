@@ -23,17 +23,6 @@ class StoreRequest extends FormRequest
                 ? ['admin', 'laboran', 'peminjam']
                 : ['laboran'])],
             'is_active' => 'nullable|boolean',
-            'privileges' => [
-                'nullable',
-                'array',
-                function ($attribute, $value, $fail) {
-                    // ✅ VALIDASI: Wajib punya hak akses jika laboran
-                    if ($this->role === 'laboran' && (empty($value) || count($value) === 0)) {
-                        $fail('Role Laboran wajib memiliki minimal 1 hak akses.');
-                    }
-                },
-            ],
-            'privileges.*' => ['string', Rule::in(['melihat', 'meminjamkan', 'manajemen'])],
         ];
     }
 }

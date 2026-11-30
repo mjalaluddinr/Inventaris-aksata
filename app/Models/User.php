@@ -105,11 +105,6 @@ class User extends Authenticatable
         return $this->hasHakAkses('melihat');
     }
 
-    public function canManajemen(): bool
-    {
-        return $this->hasHakAkses('manajemen');
-    }
-
     public function canMeminjamkan(): bool
     {
         return $this->hasHakAkses('meminjamkan');
@@ -119,18 +114,24 @@ class User extends Authenticatable
     {
         return $this->role === 'admin'
             || ($this->role === 'laboran'
-                && ($this->canMelihat() || $this->canManajemen() || $this->canMeminjamkan()));
+                && ($this->canMelihat() || $this->canMeminjamkan()));
     }
 
     public function canViewInventory(): bool
     {
         return $this->role === 'admin'
-            || ($this->role === 'laboran' && ($this->canMelihat() || $this->canManajemen()));
+            || ($this->role === 'laboran' && $this->canMelihat());
     }
 
     public function canManageInventory(): bool
     {
-        return $this->role === 'admin' || ($this->role === 'laboran' && $this->canManajemen());
+        return $this->role === 'admin';
+    }
+
+    public function canRecordUsage(): bool
+    {
+        return $this->role === 'admin'
+            || ($this->role === 'laboran' && $this->canMelihat() && $this->canMeminjamkan());
     }
 
     public function canProcessLoans(): bool
@@ -157,7 +158,6 @@ class User extends Authenticatable
     {
         return [
             'can_melihat' => $this->canMelihat(),
-            'can_manajemen' => $this->canManajemen(),
             'can_meminjamkan' => $this->canMeminjamkan(),
             'is_laboran' => $this->isLaboran(),
         ];

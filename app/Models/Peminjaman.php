@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\InventoryCodeGenerator;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -33,6 +34,16 @@ class Peminjaman extends Model
         'tanggal_rencana_kembali',
         'catatan',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Peminjaman $peminjaman): void {
+            if (blank($peminjaman->kode_peminjaman)) {
+                // ASVS 2.2.2: Generate the loan code server-side, not from request input.
+                $peminjaman->kode_peminjaman = app(InventoryCodeGenerator::class)->nextFor($peminjaman);
+            }
+        });
+    }
 
     protected function casts(): array
     {

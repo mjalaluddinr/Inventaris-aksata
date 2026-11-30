@@ -16,8 +16,12 @@ class StoreRequest extends FormRequest
     {
         // ASVS 2.2.1/2.2.2: Validate toolbox fields at the trusted request boundary.
         return [
-            'kode_toolbox' => ['required', 'string', 'max:20', 'unique:toolbox,kode_toolbox'],
-            'nama_toolbox' => ['required', 'string', 'max:100'],
+            'nama_toolbox' => [
+                'required',
+                'string',
+                'max:100',
+                Rule::unique('toolbox', 'nama_toolbox'),
+            ],
             'keterangan' => ['nullable', 'string', 'max:255'],
             'return_to' => ['nullable', Rule::in(['barang', 'toolbox'])],
         ];
@@ -26,9 +30,8 @@ class StoreRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'kode_toolbox.required' => 'Kode wadah wajib diisi.',
-            'kode_toolbox.unique' => 'Kode wadah sudah digunakan.',
-            'nama_toolbox.required' => 'Nama wadah wajib diisi.',
+            'nama_toolbox.required' => 'Nama toolbox wajib diisi.',
+            'nama_toolbox.unique' => 'Nama toolbox sudah digunakan.',
         ];
     }
 }

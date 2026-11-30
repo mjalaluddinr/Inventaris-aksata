@@ -73,7 +73,7 @@ class ManageUser extends Controller
                 });
             })
             ->latest('mulai_at')
-            ->paginate(20)
+            ->paginate(10)
             ->withQueryString();
 
         $renderedView = view('pages.admin.log_import', compact('logs', 'search'));
@@ -101,7 +101,6 @@ class ManageUser extends Controller
             ? $recoveryRequests->all()
             : [];
         $users = User::query()
-            ->with('privileges')
             ->when(
                 $request->user()->role === 'laboran',
                 fn ($query) => $query
@@ -159,7 +158,7 @@ class ManageUser extends Controller
             'must_change_password' => false,
         ]);
 
-        $this->syncPrivilege($user, $user->role, $validated['privileges'] ?? []);
+        $this->syncPrivilege($user, $user->role);
 
         return redirect()->route('admin.akun.index')
             ->with('success', "Akun {$user->username} berhasil ditambahkan.");
@@ -175,7 +174,6 @@ class ManageUser extends Controller
             'first_name' => $validated['first_name'] ?? null,
             'last_name' => $validated['last_name'] ?? null,
             'username' => $validated['username'],
-            'role' => $validated['role'],
             'is_active' => $validated['is_active'] ?? true,
         ];
 
@@ -184,7 +182,7 @@ class ManageUser extends Controller
         }
 
         $user->update($updateData);
-        $this->syncPrivilege($user, $user->role, $validated['privileges'] ?? []);
+        $this->syncPrivilege($user, $user->role);
 
         return redirect()->route('admin.akun.index')
             ->with('success', "Akun {$user->username} berhasil diperbarui.");
@@ -230,17 +228,6 @@ class ManageUser extends Controller
         return redirect()
             ->route('admin.akun.index')
             ->with('success', "Akun {$user->username} berhasil memperbarui password dan menyelesaikan reset.");
-    }
-
-    public function destroy(User $user, PasswordRecoveryRequests $recoveryRequests)
-    {
-        $this->authorizeAccountManagement($user);
-        $recoveryRequests->reject($user);
-        $user->privileges()->delete();
-        $user->delete();
-
-        return redirect()->route('admin.akun.index')
-            ->with('success', "Akun {$user->username} berhasil dihapus.");
     }
 
     public function approvePasswordRecovery(User $user, PasswordRecoveryRequests $recoveryRequests): RedirectResponse
@@ -356,6 +343,8 @@ class ManageUser extends Controller
         $totalRows = 0;
         $successRows = 0;
         $failedRows = 0;
+        $successExcelRows = [];
+        $sourceSheetNumber = null;
         $importCreatedAt = now();
 
         try {
@@ -372,53 +361,105 @@ class ManageUser extends Controller
             }
 
             $spreadsheet = Excel::toArray($dummyImport, $path);
-            $rows = $spreadsheet[0] ?? [];
+            $hasWorksheetRows = array_filter(
+                $spreadsheet,
+                static fn (mixed $sheetRows): bool => is_array($sheetRows) && $sheetRows !== [],
+            ) !== [];
 
-            if (empty($rows)) {
+            if (! $hasWorksheetRows) {
                 throw new Exception('ACCOUNT_IMPORT_FILE_EMPTY');
             }
 
             $mapping = null;
+            $rows = [];
             $headerRowIndex = -1;
-            $bestHeaderRowIndex = 0;
             $bestHeaderScore = -1;
-            $bestDetectedFields = [];
-            for ($i = 0; $i < min(50, count($rows)); $i++) {
-                $headers = array_map(fn ($header) => strtolower(trim((string) ($header ?? ''))), $rows[$i]);
-                $tempMapping = $this->detectColumns($headers);
-                $headerScore = count($tempMapping) * 100 + count(array_filter($headers));
-                if ($headerScore > $bestHeaderScore) {
-                    $bestHeaderRowIndex = $i;
-                    $bestHeaderScore = $headerScore;
-                    $bestDetectedFields = array_keys($tempMapping);
+            $bestCandidate = null;
+            $barangCandidate = null;
+            $emptyAccountCandidate = null;
+            foreach ($spreadsheet as $sheetIndex => $sheetRows) {
+                if (! is_array($sheetRows) || $sheetRows === []) {
+                    continue;
                 }
-                if (isset($tempMapping['username']) && isset($tempMapping['password'])) {
-                    $mapping = $tempMapping;
-                    $headerRowIndex = $i;
-                    break;
+
+                for ($i = 0; $i < min(50, count($sheetRows)); $i++) {
+                    $headers = array_map(
+                        static fn (mixed $header): string => strtolower(trim((string) ($header ?? ''))),
+                        $sheetRows[$i],
+                    );
+                    $tempMapping = $this->detectColumns($headers);
+                    $headerScore = count($tempMapping) * 100 + count(array_filter($headers));
+                    $candidate = [
+                        'rows' => $sheetRows,
+                        'header_row_index' => $i,
+                        'mapping' => $tempMapping,
+                        'sheet_number' => $sheetIndex + 1,
+                    ];
+
+                    if ($bestCandidate === null || $headerScore > $bestHeaderScore) {
+                        $bestCandidate = $candidate;
+                        $bestHeaderScore = $headerScore;
+                    }
+
+                    if ($barangCandidate === null && $this->looksLikeBarangImportHeader($headers)) {
+                        $barangCandidate = $candidate;
+                    }
+
+                    if (isset($tempMapping['username'], $tempMapping['password'])) {
+                        $candidateDataRows = array_slice($sheetRows, $i + 1);
+                        $hasDataRows = array_filter(
+                            $candidateDataRows,
+                            static fn (mixed $row): bool => is_array($row) && array_filter(
+                                $row,
+                                static fn (mixed $value): bool => trim((string) ($value ?? '')) !== '',
+                            ) !== [],
+                        ) !== [];
+
+                        if ($hasDataRows) {
+                            $mapping = $tempMapping;
+                            $rows = $sheetRows;
+                            $headerRowIndex = $i;
+                            $sourceSheetNumber = $sheetIndex + 1;
+
+                            break 2;
+                        }
+
+                        $emptyAccountCandidate ??= $candidate;
+                    }
                 }
             }
 
+            if ($mapping === null && $emptyAccountCandidate !== null) {
+                $mapping = $emptyAccountCandidate['mapping'];
+                $rows = $emptyAccountCandidate['rows'];
+                $headerRowIndex = $emptyAccountCandidate['header_row_index'];
+                $sourceSheetNumber = $emptyAccountCandidate['sheet_number'];
+            }
+
             if (! $mapping) {
-                $headerRowIndex = $bestHeaderRowIndex;
+                $diagnosticCandidate = $barangCandidate ?? $bestCandidate;
+                $diagnosticRows = $diagnosticCandidate['rows'] ?? [];
+                $headerRowIndex = $diagnosticCandidate['header_row_index'] ?? 0;
+                $detectedFields = array_keys($diagnosticCandidate['mapping'] ?? []);
                 $detectedHeaders = array_values(array_filter(
                     array_map(
                         static fn ($header): string => mb_substr(trim((string) ($header ?? '')), 0, 60),
-                        $rows[$headerRowIndex] ?? [],
+                        $diagnosticRows[$headerRowIndex] ?? [],
                     ),
                     static fn (string $header): bool => $header !== '',
                 ));
                 $fileDiagnostics = [
+                    'sheet_number' => $diagnosticCandidate['sheet_number'] ?? null,
                     'row' => $headerRowIndex + 1,
                     'columns' => array_slice($detectedHeaders, 0, 20),
                     'required_columns' => ['username', 'password'],
                     'missing_columns' => array_values(array_diff(
                         ['username', 'password'],
-                        $bestDetectedFields,
+                        $detectedFields,
                     )),
                 ];
                 $totalRows = count(array_filter(
-                    array_slice($rows, $headerRowIndex + 1),
+                    array_slice($diagnosticRows, $headerRowIndex + 1),
                     static fn (mixed $row): bool => is_array($row) && array_filter(
                         $row,
                         static fn ($value): bool => trim((string) ($value ?? '')) !== '',
@@ -426,7 +467,9 @@ class ManageUser extends Controller
                 ));
                 $failedRows = $totalRows;
 
-                throw new Exception('ACCOUNT_IMPORT_HEADERS_MISSING');
+                throw new Exception($barangCandidate !== null
+                    ? 'ACCOUNT_IMPORT_WRONG_TEMPLATE'
+                    : 'ACCOUNT_IMPORT_HEADERS_MISSING');
             }
 
             $totalRows = count($rows) - ($headerRowIndex + 1);
@@ -438,6 +481,9 @@ class ManageUser extends Controller
                     static fn (mixed $value): bool => trim((string) ($value ?? '')) !== '',
                 ) !== [],
             );
+            if ($nonEmptyDataRows === []) {
+                throw new Exception('ACCOUNT_IMPORT_FILE_EMPTY');
+            }
             if (count($nonEmptyDataRows) > self::MAX_IMPORT_ROWS) {
                 $totalRows = count($nonEmptyDataRows);
                 $failedRows = $totalRows;
@@ -464,28 +510,12 @@ class ManageUser extends Controller
                     $data['must_change_password'] = false;
                     // ASVS V2.2.1: Canonicalize role and privilege values before allow-list validation.
                     $data['role'] = strtolower(trim((string) ($data['role'] ?? '')));
-                    $data['privileges'] = array_values(array_unique(array_filter(
-                        array_map(
-                            static fn (string $privilege): string => strtolower(trim($privilege)),
-                            $data['privileges'] ?? [],
-                        ),
-                        static fn (string $privilege): bool => $privilege !== '',
-                    )));
-
-                    if (($data['role'] ?? '') === 'laboran' && empty($data['privileges'])) {
-                        $failedColumns = ['role', 'privileges'];
-                        $safeErrorMessage = 'Role laboran wajib memiliki minimal 1 hak akses di kolom privilege.';
-                        throw new Exception($safeErrorMessage);
-                    }
-
                     $validator = Validator::make($data, [
                         'first_name' => ['required', 'string', 'max:100'],
                         'last_name' => ['required', 'string', 'max:100'],
                         'username' => ['required', 'string', 'max:50', Rule::unique('akun', 'username')->whereNull('deleted_at')],
                         'password' => 'required|string|min:6',
                         'role' => 'required|in:admin,laboran,peminjam',
-                        'privileges' => ['nullable', 'array'],
-                        'privileges.*' => ['string', Rule::in(['melihat', 'meminjamkan', 'manajemen'])],
                     ], [
                         'first_name.required' => 'Nama depan wajib diisi.',
                         'last_name.required' => 'Nama belakang wajib diisi.',
@@ -495,7 +525,6 @@ class ManageUser extends Controller
                         'password.min' => 'Password minimal 6 karakter.',
                         'role.required' => 'Role wajib diisi.',
                         'role.in' => 'Role harus admin, laboran, atau peminjam.',
-                        'privileges.*.in' => 'Hak akses berisi nilai yang tidak dikenal.',
                     ]);
 
                     if ($validator->fails()) {
@@ -521,13 +550,10 @@ class ManageUser extends Controller
                             'created_at' => $importCreatedAt->copy()->subSeconds($successRows),
                         ])->saveQuietly();
 
-                        if ($newUser->role === 'laboran' && ! empty($data['privileges'])) {
-                            foreach ($data['privileges'] as $hak) {
-                                $newUser->privileges()->create(['hak_akses' => $hak, 'created_at' => now()]);
-                            }
-                        }
+                        $this->syncPrivilege($newUser, $newUser->role);
                     });
                     $successRows++;
+                    $successExcelRows[] = $rowNumber;
                 } catch (Exception $e) {
                     $failedRows++;
                     $rowErrors[] = [
@@ -536,6 +562,7 @@ class ManageUser extends Controller
                         $failedColumns ?: array_keys($mapping),
                         $dataRowNumber,
                         $safeErrorMessage,
+                        $sourceSheetNumber,
                     ];
                 }
             }
@@ -543,11 +570,12 @@ class ManageUser extends Controller
             $fileError = match ($exception->getMessage()) {
                 'ACCOUNT_IMPORT_FILE_EMPTY' => 'empty_file',
                 'ACCOUNT_IMPORT_HEADERS_MISSING' => 'missing_headers',
+                'ACCOUNT_IMPORT_WRONG_TEMPLATE' => 'wrong_import_type_barang',
                 'ACCOUNT_IMPORT_FILE_LIMIT_EXCEEDED' => 'file_limit_exceeded',
                 default => 'unreadable_file',
             };
 
-            if (! in_array($fileError, ['empty_file', 'missing_headers'], true)) {
+            if (! in_array($fileError, ['empty_file', 'missing_headers', 'wrong_import_type_barang'], true)) {
                 report($exception);
             }
         }
@@ -566,7 +594,16 @@ class ManageUser extends Controller
             'baris_berhasil' => $successRows,
             'baris_gagal' => $failedRows,
             'status' => $status,
-            'detail_error' => [$fileName, $fileError, $rowErrors, $fileDiagnostics],
+            'detail_error' => [
+                $fileName,
+                $fileError,
+                $rowErrors,
+                $fileDiagnostics,
+                [
+                    'source_sheet_number' => $sourceSheetNumber,
+                    'success_rows' => $successExcelRows,
+                ],
+            ],
             'selesai_at' => now(),
         ]);
     }
@@ -575,6 +612,15 @@ class ManageUser extends Controller
     {
         abort_unless($logInput->jenis_input === 'akun', 404);
 
+        $sourceSheetNumber = is_numeric($logInput->detail_error[4]['source_sheet_number'] ?? null)
+            ? (int) $logInput->detail_error[4]['source_sheet_number']
+            : null;
+        $successExcelRows = array_values(array_filter(
+            is_array($logInput->detail_error[4]['success_rows'] ?? null)
+                ? $logInput->detail_error[4]['success_rows']
+                : [],
+            static fn (mixed $row): bool => is_numeric($row) && (int) $row > 0,
+        ));
         $rowErrors = is_array($logInput->detail_error[2] ?? null)
             ? $logInput->detail_error[2]
             : [];
@@ -585,7 +631,6 @@ class ManageUser extends Controller
             'sebagian' => "Import selesai sebagian. Berhasil: {$logInput->baris_berhasil}, gagal: {$logInput->baris_gagal}.",
             default => 'Import akun gagal diproses. Buka detail untuk melihat penyebabnya.',
         };
-
         if (in_array($logInput->status, ['sebagian', 'gagal'], true) && $formattedRowErrors !== []) {
             $failureSummaries = array_map(
                 static fn (array $error): string => "{$error[0]}: {$error[1]}",
@@ -599,12 +644,13 @@ class ManageUser extends Controller
         } elseif ($logInput->status === 'gagal') {
             $message .= ' '.match ($logInput->detail_error[1] ?? null) {
                 'empty_file' => 'File tidak berisi data.',
-                'missing_headers' => 'Kolom username dan password tidak ditemukan pada baris judul.',
+                'missing_headers' => 'Tidak ditemukan sheet dengan kolom username dan password.',
+                'wrong_import_type_barang' => 'File ini terdeteksi sebagai format Data Barang, bukan Import Akun. Buka menu Data Barang untuk mengimpornya.',
                 'unreadable_file' => 'File tidak dapat dibaca atau formatnya tidak valid.',
                 'file_limit_exceeded' => 'File melebihi batas 1.000 baris data, 32 kolom, atau 10 sheet.',
                 'queue_failed' => 'File gagal masuk antrean. Silakan coba kembali.',
                 'processing_failed' => 'Antrean gagal memproses file. Silakan coba import kembali.',
-                default => 'Periksa format file dan gunakan template import akun.',
+                default => 'Periksa format file untuk impor akun.',
             };
         }
 
@@ -616,6 +662,8 @@ class ManageUser extends Controller
             'total_rows' => $logInput->total_baris,
             'success_rows' => $logInput->baris_berhasil,
             'failed_rows' => $logInput->baris_gagal,
+            'source_sheet_number' => $sourceSheetNumber,
+            'success_excel_rows' => $successExcelRows,
             'message' => $message,
         ]);
     }
@@ -629,19 +677,23 @@ class ManageUser extends Controller
             // ASVS V16.5.1: Do not expose raw import exceptions in browser responses.
             $detailError[1] = match ($detailError[1] ?? null) {
                 'empty_file' => 'File tidak berisi data. Tambahkan baris judul dan data akun sebelum mengimpor.',
-                'missing_headers' => 'Baris judul belum sesuai format. Pastikan kolom username dan password tersedia, atau unduh template import akun.',
+                'missing_headers' => 'Tidak ditemukan sheet yang memuat kolom username dan password.',
+                'wrong_import_type_barang' => 'File ini terdeteksi sebagai format Data Barang, bukan Import Akun. Buka menu Data Barang untuk mengimpornya.',
                 'unreadable_file' => 'File tidak dapat dibaca. Pastikan file tidak rusak dan berformat .csv, .xls, atau .xlsx.',
                 'file_limit_exceeded' => 'File melebihi batas pemrosesan. Maksimal 1.000 baris data, 32 kolom, dan 10 sheet.',
                 'queue_failed' => 'File gagal masuk antrean. Silakan coba kembali.',
                 'processing_failed' => 'Antrean gagal memproses file. Silakan coba import kembali.',
                 default => filled($detailError[1] ?? null)
-                    ? 'File gagal diproses. Periksa formatnya dan gunakan template import akun.'
+                    ? 'File gagal diproses. Pastikan file sesuai format impor akun.'
                     : null,
             };
             $detailError[2] = $this->formatAccountImportRowErrors(
                 is_array($detailError[2] ?? null) ? $detailError[2] : [],
             );
             $detailError[3] = is_array($detailError[3] ?? null) ? [
+                'sheet_number' => is_numeric($detailError[3]['sheet_number'] ?? null)
+                    ? (int) $detailError[3]['sheet_number']
+                    : null,
                 'row' => is_numeric($detailError[3]['row'] ?? null) ? (int) $detailError[3]['row'] : null,
                 'columns' => array_values(array_filter(
                     is_array($detailError[3]['columns'] ?? null) ? $detailError[3]['columns'] : [],
@@ -656,6 +708,29 @@ class ManageUser extends Controller
                     static fn (mixed $column): bool => is_string($column) && in_array($column, ['username', 'password'], true),
                 )),
             ] : null;
+            $detailError[4] = [
+                'source_sheet_number' => is_numeric($detailError[4]['source_sheet_number'] ?? null)
+                    ? (int) $detailError[4]['source_sheet_number']
+                    : null,
+                'success_rows' => array_values(array_filter(
+                    is_array($detailError[4]['success_rows'] ?? null) ? $detailError[4]['success_rows'] : [],
+                    static fn (mixed $row): bool => is_numeric($row) && (int) $row > 0,
+                )),
+            ];
+        } elseif ($log->jenis_input === 'barang') {
+            $detailError[1] = is_string($detailError[1] ?? null) ? $detailError[1] : null;
+            $detailError[2] = $this->formatBarangImportRowErrors(
+                is_array($detailError[2] ?? null) ? $detailError[2] : [],
+            );
+            $detailError[3] = [
+                'success_rows' => array_values(array_filter(
+                    is_array($detailError[3]['success_rows'] ?? null) ? $detailError[3]['success_rows'] : [],
+                    static fn (mixed $row): bool => is_numeric($row) && (int) $row > 0,
+                )),
+                'sheet_number' => is_numeric($detailError[3]['sheet_number'] ?? null)
+                    ? (int) $detailError[3]['sheet_number']
+                    : null,
+            ];
         } else {
             $detailError[1] = is_string($detailError[1] ?? null) ? $detailError[1] : null;
             $detailError[2] = is_array($detailError[2] ?? null) ? $detailError[2] : [];
@@ -664,14 +739,111 @@ class ManageUser extends Controller
         return response()->json([
             'success' => true,
             'data' => [
+                'jenis_input' => $log->jenis_input,
                 'nama_file' => $log->nama_file,
                 'status' => $log->status,
                 'total_baris' => $log->total_baris,
                 'baris_berhasil' => $log->baris_berhasil,
                 'baris_gagal' => $log->baris_gagal,
+                'source_sheet_number' => match ($log->jenis_input) {
+                    'akun' => $detailError[4]['source_sheet_number'] ?? null,
+                    'barang' => $detailError[3]['sheet_number'] ?? null,
+                    default => null,
+                },
+                'success_excel_rows' => match ($log->jenis_input) {
+                    'akun' => $detailError[4]['success_rows'],
+                    'barang' => $detailError[3]['success_rows'],
+                    default => [],
+                },
                 'detail_error' => $detailError,
             ],
         ]);
+    }
+
+    /**
+     * @param  array<int, mixed>  $rowErrors
+     * @return array<int, array{row: ?int, data_row: ?int, column: string, message: string, sheet_number?: int}>
+     */
+    private function formatBarangImportRowErrors(array $rowErrors): array
+    {
+        $errorColumns = [
+            'inconsistent_group' => 'DATA BARANG',
+            'inconsistent_image' => 'GAMBAR BARANG',
+            'duplicate_code' => 'KODE BARANG',
+            'duplicate_item' => 'DATA BARANG / LOKASI',
+            'duplicate_location' => 'LOKASI',
+        ];
+        $errorMessages = [
+            'inconsistent_group' => 'Data barang pada baris ini tidak konsisten dengan data yang dikelompokkan sebelumnya. Periksa nama, kategori, satuan, spesifikasi, kondisi, dan kelayakan.',
+            'inconsistent_image' => 'Data barang yang sama menggunakan nama file gambar berbeda. Gunakan gambar yang sama untuk semua lokasi barang tersebut.',
+            'duplicate_code' => 'Kode barang yang dihasilkan sudah digunakan. Ulangi impor atau hubungi administrator.',
+            'duplicate_item' => 'Barang dengan data dan lokasi yang sama sudah tercatat. Baris ini dilewati agar tidak terjadi duplikasi.',
+            'duplicate_location' => 'Kombinasi ruangan, lemari, dan toolbox ini sudah tercatat untuk barang tersebut.',
+        ];
+        $knownColumns = [
+            'NOMOR BARANG',
+            'GAMBAR BARANG',
+            'NAMA BARANG',
+            'SPESIFIKASI BARANG',
+            'NAMA KATEGORI',
+            'KETERANGAN KATEGORI',
+            'KODE RUANGAN',
+            'NAMA RUANGAN',
+            'KETERANGAN RUANGAN',
+            'KODE LEMARI',
+            'NAMA LEMARI',
+            'KETERANGAN LEMARI',
+            'NAMA TOOLBOX',
+            'KETERANGAN TOOLBOX',
+            'JUMLAH TOTAL',
+            'JUMLAH TERSEDIA',
+            'SATUAN',
+            'KONDISI',
+            'KELAYAKAN',
+            'DATA BARANG',
+            'DATA BARANG / LOKASI',
+            'LOKASI',
+            'LOKASI BARANG',
+            'RIWAYAT MUTASI',
+            'KODE RUANGAN / NAMA RUANGAN',
+        ];
+
+        return array_map(
+            static function (mixed $error) use ($errorColumns, $errorMessages, $knownColumns): array {
+                $error = is_array($error) ? $error : [];
+                $code = is_string($error['code'] ?? null) ? $error['code'] : '';
+                $column = is_string($error['column'] ?? null) ? $error['column'] : '';
+                if (! in_array($column, $knownColumns, true)) {
+                    $column = $errorColumns[$code] ?? 'DATA BARANG';
+                }
+
+                $message = is_string($error['message'] ?? null)
+                    ? trim($error['message'])
+                    : ($errorMessages[$code] ?? 'Data pada baris ini tidak dapat diproses. Periksa kembali nilai dan lokasi barang.');
+
+                if (preg_match('/must not be greater than (\\d+) characters/i', $message, $matches) === 1) {
+                    $message = "Kolom {$column} maksimal {$matches[1]} karakter.";
+                } elseif (
+                    str_contains($message, 'SQLSTATE[')
+                    || str_contains(mb_strtolower($message), 'kesalahan internal')
+                ) {
+                    $message = "Penyimpanan pada kolom {$column} gagal. Periksa kembali nilai dan lokasi barang; jika tetap gagal, hubungi administrator dengan nomor baris Excel ini.";
+                }
+
+                $formattedError = [
+                    'row' => is_numeric($error['row'] ?? null) ? (int) $error['row'] : null,
+                    'data_row' => is_numeric($error['data_row'] ?? null) ? (int) $error['data_row'] : null,
+                    'column' => $column,
+                    'message' => $message !== '' ? $message : ($errorMessages[$code] ?? 'Data pada baris ini tidak dapat diproses.'),
+                ];
+                if (is_numeric($error['sheet_number'] ?? null) && (int) $error['sheet_number'] > 1) {
+                    $formattedError['sheet_number'] = (int) $error['sheet_number'];
+                }
+
+                return $formattedError;
+            },
+            $rowErrors,
+        );
     }
 
     /**
@@ -680,7 +852,7 @@ class ManageUser extends Controller
      */
     private function formatAccountImportRowErrors(array $rowErrors): array
     {
-        $allowedColumns = ['first_name', 'last_name', 'username', 'password', 'role', 'is_active', 'privileges'];
+        $allowedColumns = ['first_name', 'last_name', 'username', 'password', 'role', 'is_active'];
 
         return array_map(
             static function (mixed $error) use ($allowedColumns): array {
@@ -688,9 +860,15 @@ class ManageUser extends Controller
                 preg_match('/\d+/', $sourceLabel, $matches);
                 $excelRow = isset($matches[0]) ? (int) $matches[0] : null;
                 $dataRow = is_array($error) && is_numeric($error[3] ?? null) ? (int) $error[3] : null;
+                $sheetNumber = is_array($error) && is_numeric($error[5] ?? null)
+                    ? (int) $error[5]
+                    : null;
                 $rowLabel = $dataRow !== null && $excelRow !== null
                     ? "Data ke-{$dataRow} (baris Excel ke-{$excelRow})"
                     : ($excelRow !== null ? "Baris Excel ke-{$excelRow}" : 'Baris tidak diketahui');
+                if ($sheetNumber !== null && $sheetNumber > 1) {
+                    $rowLabel = "Sheet ke-{$sheetNumber} · {$rowLabel}";
+                }
                 $storedColumns = is_array($error) && is_array($error[2] ?? null) ? $error[2] : [];
                 $columns = array_values(array_filter(
                     $storedColumns,
@@ -708,23 +886,19 @@ class ManageUser extends Controller
         );
     }
 
-    private function syncPrivilege(User $user, string $role, array $requestedPrivileges = [])
+    private function syncPrivilege(User $user, string $role): void
     {
         $user->privileges()->delete();
-        if ($role === 'laboran' && empty($requestedPrivileges)) {
-            $requestedPrivileges = ['manage_barang'];
+
+        if ($role !== 'laboran') {
+            return;
         }
 
-        if ($role === 'laboran' || ! empty($requestedPrivileges)) {
-            $privilegeData = [];
-            foreach ($requestedPrivileges as $hakAkses) {
-                $privilegeData[] = ['hak_akses' => $hakAkses, 'created_at' => now()];
-            }
-
-            if (! empty($privilegeData)) {
-                $user->privileges()->createMany($privilegeData);
-            }
-        }
+        // ASVS 8.3.1: Assign fixed laboran permissions at the trusted server boundary.
+        $user->privileges()->createMany([
+            ['hak_akses' => 'melihat', 'created_at' => now()],
+            ['hak_akses' => 'meminjamkan', 'created_at' => now()],
+        ]);
     }
 
     private function authorizeAccountManagement(User $target): void
@@ -747,7 +921,6 @@ class ManageUser extends Controller
             'password' => ['password', 'pass', 'kata sandi', 'pw', 'sand', 'passw'],
             'role' => ['role', 'peran', 'level', 'tipe', 'jabatan', 'roles'],
             'is_active' => ['is_active', 'active', 'aktif', 'status aktif', 'status'],
-            'privileges' => ['hak_akses', 'hak akses', 'privilege', 'hak', 'akses'],
         ];
 
         $detected = [];
@@ -761,6 +934,15 @@ class ManageUser extends Controller
         }
 
         return $detected;
+    }
+
+    private function looksLikeBarangImportHeader(array $headers): bool
+    {
+        return in_array('nama barang', $headers, true)
+            && array_intersect(
+                ['nama kategori', 'jumlah total', 'jumlah tersedia', 'kode ruangan', 'spesifikasi barang'],
+                $headers,
+            ) !== [];
     }
 
     private function hasBoundedWorksheetInfo(array $worksheets): bool
@@ -789,8 +971,6 @@ class ManageUser extends Controller
                 $val = trim($row[$index] ?? '');
                 if ($dbField === 'is_active') {
                     $data[$dbField] = in_array(strtolower($val), ['1', 'true', 'yes', 'ya', 'aktif', 'y', 'on']);
-                } elseif ($dbField === 'privileges') {
-                    $data[$dbField] = array_map('trim', explode(',', $val));
                 } else {
                     $data[$dbField] = $val;
                 }

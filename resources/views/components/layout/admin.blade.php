@@ -74,6 +74,7 @@
     <span></span>
   </div>
   <x-auth.session-notice />
+  <x-auth.door-transition variant="logout" />
   <div x-data="globalToast" x-cloak x-show="visible" x-transition:enter="transition ease-out duration-200"
     x-transition:enter-start="translate-x-4 opacity-0" x-transition:enter-end="translate-x-0 opacity-100"
     x-transition:leave="transition ease-in duration-200" x-transition:leave-start="opacity-100"
@@ -130,7 +131,7 @@
                 'admin.kategori*',
                 'admin.ruangan.*',
                 'admin.akun.*',
-                'admin.wadah*'))
+                'admin.toolbox.*'))
           @if (session('success') && session('success') !== 'Login berhasil!')
             <span class="hidden" x-init="window.showToast(@js(session('success')), 'success')"></span>
           @elseif (session('error'))

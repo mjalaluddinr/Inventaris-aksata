@@ -65,7 +65,6 @@
           <option value="mingguan" @selected(old('jenis_peminjaman') === 'mingguan')>Mingguan</option>
           <option value="bulanan" @selected(old('jenis_peminjaman') === 'bulanan')>Bulanan</option>
           <option value="semesteran" @selected(old('jenis_peminjaman') === 'semesteran')>Semesteran</option>
-          <option value="tahunan" @selected(old('jenis_peminjaman') === 'tahunan')>Tahunan</option>
         </select>
       </label>
       <label class="mb-4 block text-xs font-semibold text-slate-700">Tanggal Rencana Kembali
@@ -78,12 +77,12 @@
             class="text-sm">Total jenis barang</span><span class="text-sm"
             x-text="`${selectedCartItems.length} jenis`"></span></div>
         <p
-          class="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-center text-[11px] leading-relaxed text-amber-950">
+          class="mx-auto mb-3 w-fit max-w-full rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-center text-[11px] leading-relaxed text-amber-950">
           <strong>Pengembalian dilakukan sekaligus, bukan sebagian. Jika barang kembali setengah akan ada
             konsekuensi dari SARPRAS.</strong></p>
         <button type="submit" :disabled="selectedCartItems.length === 0 || loanSubmitting"
           class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#00d69f] px-4 py-2.5 text-sm font-bold text-[#004d43] shadow-[0_5px_14px_rgba(0,190,144,0.2)] transition hover:bg-[#36e9b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008b7a] focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60">
-          <iconify-icon x-show="!loanSubmitting" icon="mdi:send-check-outline" aria-hidden="true"></iconify-icon>
+          <iconify-icon x-show="!loanSubmitting" icon="mdi:check-circle-outline" aria-hidden="true"></iconify-icon>
           <iconify-icon x-show="loanSubmitting" icon="mdi:loading" class="animate-spin text-lg" aria-hidden="true"></iconify-icon>
           <span x-text="loanSubmitting ? 'Mengirim pengajuan...' : 'Ajukan Peminjaman'"></span>
         </button>

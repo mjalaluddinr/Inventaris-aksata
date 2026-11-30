@@ -48,53 +48,44 @@
       $currentRouteName = request()->route()?->getName();
       $menuItems = [
           ['route' => 'admin.dashboard', 'icon' => 'mdi:home', 'label' => 'Dashboard'],
-          ['route' => 'admin.barang', 'icon' => 'mdi:package-variant-closed', 'label' => 'Data Barang'],
-          ['route' => 'admin.toolbox.index', 'icon' => 'mdi:archive-outline', 'label' => 'Wadah'],
           ['route' => 'admin.kategori', 'icon' => 'mdi:tag-multiple-outline', 'label' => 'Kategori'],
+          ['route' => 'admin.barang', 'icon' => 'akar-icons:shipping-box-01', 'label' => 'Data Barang'],
+          ['route' => 'admin.toolbox.index', 'icon' => 'ep:message-box', 'label' => 'Toolbox'],
+          ['route' => 'admin.rak.index', 'icon' => 'material-symbols:shelves', 'label' => 'Lemari'],
           ['route' => 'admin.ruangan.index', 'icon' => 'boxicons:door-open-alt-filled', 'label' => 'Ruangan'],
-          ['route' => 'admin.rak.index', 'icon' => 'material-symbols:shelves', 'label' => 'Rak Penyimpanan'],
-          ['route' => 'admin.log_mutasi', 'icon' => 'mdi:history', 'label' => 'Log Mutasi'],
-          ['route' => 'admin.peminjaman', 'icon' => 'mdi:clipboard-text-clock-outline', 'label' => 'Peminjaman'],
-          ['route' => 'admin.akun.index', 'icon' => 'mdi:account-multiple', 'label' => 'Akun & Hak Akses'],
-          ['route' => 'admin.log_import', 'icon' => 'mdi:file-import-outline', 'label' => 'Log Import'],
+          ['route' => 'admin.peminjaman', 'icon' => 'ic:baseline-manage-history', 'label' => 'Peminjaman'],
+          ['route' => 'admin.akun.index', 'icon' => 'bi:person-fill', 'label' => 'Akun & Hak Akses'],
+          ['route' => 'admin.log_import', 'icon' => 'clarity:note-solid', 'label' => 'Log Import'],
       ];
 
       $currentUser = auth()->user();
 
       if ($currentUser?->role !== 'admin') {
-          if ($currentUser?->canManajemen()) {
-              if (!$currentUser->canMeminjamkan()) {
-                  $menuItems = array_filter(
-                      $menuItems,
-                      static fn(array $menu): bool => $menu['route'] !== 'admin.peminjaman',
-                  );
-              }
-          } elseif ($currentUser?->canMeminjamkan()) {
-              $menuItems = array_filter(
-                  $menuItems,
-                  static fn(array $menu): bool => $menu['route'] === 'admin.peminjaman',
-              );
-          } elseif ($currentUser?->canMelihat()) {
-              $menuItems = array_filter(
-                  $menuItems,
-                  static fn(array $menu): bool => in_array(
-                      $menu['route'],
-                      ['admin.dashboard', 'admin.barang', 'admin.toolbox.index', 'admin.kategori', 'admin.ruangan.index', 'admin.rak.index'],
-                      true,
-                  ),
-              );
-          } else {
-              $menuItems = [];
+          $allowedRoutes = [];
+          if ($currentUser?->canViewInventory()) {
+              $allowedRoutes = [
+                  'admin.dashboard',
+                  'admin.kategori',
+                  'admin.barang',
+                  'admin.toolbox.index',
+                  'admin.rak.index',
+                  'admin.ruangan.index',
+              ];
           }
 
-          // Account management and logs are administrator-only.
+          if ($currentUser?->canProcessLoans()) {
+              $allowedRoutes[] = 'admin.peminjaman';
+          }
+
           $menuItems = array_filter(
               $menuItems,
-              static fn(array $menu): bool => !in_array(
-                  $menu['route'],
-                  ['admin.akun.index', 'admin.log_import', 'admin.log_mutasi'],
-                  true,
-              ),
+              static fn(array $menu): bool => in_array($menu['route'], $allowedRoutes, true),
+          );
+
+          // Account management and import logs are administrator-only.
+          $menuItems = array_filter(
+              $menuItems,
+              static fn(array $menu): bool => !in_array($menu['route'], ['admin.akun.index', 'admin.log_import'], true),
           );
       }
     @endphp

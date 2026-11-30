@@ -1,19 +1,19 @@
 @props([
-    'monthlyLoans',
-    'year',
+    'weeklyLoans',
+    'periodLabel',
     'chartId' => 'grafik',
     'class' => '',
 ])
 
 @php
-  $maxMonthlyLoans = (int) ($monthlyLoans->max('total') ?? 0);
-  $chartTickStep = 10;
-  $chartScale = max($chartTickStep, (int) (ceil($maxMonthlyLoans / $chartTickStep) * $chartTickStep));
+  $maxWeeklyQuantity = (int) ($weeklyLoans->max('total') ?? 0);
+  $chartTickStep = max(1, (int) ceil($maxWeeklyQuantity / 4));
+  $chartScale = max($chartTickStep, (int) (ceil($maxWeeklyQuantity / $chartTickStep) * $chartTickStep));
   $chartTicks = range(0, $chartScale, $chartTickStep);
-  $chartStep = 856 / max(1, $monthlyLoans->count());
-  $chartBarWidth = 40;
-  $chartPoints = $monthlyLoans->values()->map(static function (array $month, int $index) use ($chartScale, $chartStep, $chartBarWidth): array {
-      $total = (int) $month['total'];
+  $chartStep = 856 / max(1, $weeklyLoans->count());
+  $chartBarWidth = min(48, $chartStep * 0.55);
+  $chartPoints = $weeklyLoans->values()->map(static function (array $week, int $index) use ($chartScale, $chartStep, $chartBarWidth): array {
+      $total = (int) $week['total'];
       $height = $total / $chartScale * 224;
 
       return [
@@ -21,7 +21,8 @@
           'centerX' => 72 + (($index + 0.5) * $chartStep),
           'y' => 296 - $height,
           'height' => $height,
-          'label' => $month['label'],
+          'label' => $week['label'],
+          'dateRange' => $week['date_range'],
           'total' => $total,
       ];
   })->all();
@@ -30,8 +31,8 @@
 <figure {{ $attributes->merge(['class' => 'min-w-0']) }}>
   <svg class="block h-auto w-full overflow-visible {{ $class }}" viewBox="0 0 1000 370" role="img"
     aria-labelledby="{{ $chartId }}-title {{ $chartId }}-description" xmlns="http://www.w3.org/2000/svg">
-    <title id="{{ $chartId }}-title">Peminjaman {{ $year }}</title>
-    <desc id="{{ $chartId }}-description">Diagram batang jumlah peminjaman setiap bulan dari Januari sampai Desember.</desc>
+    <title id="{{ $chartId }}-title">Jumlah unit barang dipinjam {{ $periodLabel }}</title>
+    <desc id="{{ $chartId }}-description">Diagram batang jumlah unit barang yang dipinjam untuk setiap periode tujuh hari dalam {{ $periodLabel }}.</desc>
 
     @foreach ($chartTicks as $tickValue)
       @php
@@ -44,7 +45,7 @@
     @foreach ($chartPoints as $point)
       <rect x="{{ $point['x'] }}" y="{{ $point['y'] }}" width="{{ $chartBarWidth }}" height="{{ $point['height'] }}"
         rx="5" fill="#008b7a">
-        <title>{{ $point['label'] }}: {{ $point['total'] }} peminjaman</title>
+        <title>{{ $point['label'] }} ({{ $point['dateRange'] }}): {{ $point['total'] }} unit barang dipinjam</title>
       </rect>
       @if ($point['total'] > 0)
         <text x="{{ $point['centerX'] }}" y="{{ max(20, $point['y'] - 14) }}" text-anchor="middle" fill="#14594e" font-size="12" font-weight="700">{{ $point['total'] }}</text>

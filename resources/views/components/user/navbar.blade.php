@@ -8,7 +8,6 @@
 <header
   x-data="{
     isScrolled: window.scrollY > 10,
-    mobileMenuOpen: false,
     init() {
       this.handleScroll();
     },
@@ -17,7 +16,6 @@
     }
   }"
   @scroll.window.passive="handleScroll()"
-  @keydown.escape.window="mobileMenuOpen = false"
   :class="[
     isScrolled ? 'shadow-md' : 'shadow-none',
   ]"
@@ -28,9 +26,9 @@
     :class="isScrolled ? 'h-20' : 'h-[88px]'">
     <a data-user-navigation-link href="{{ route('user.beranda') }}" class="flex min-w-0 shrink items-center gap-2 sm:gap-3" aria-label="InvenTrack, Sistem Inventaris Jurusan">
       <span class="flex shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#a7f3e8] to-[#00bfa5] shadow-inner transition-[width,height] duration-300"
-        :class="isScrolled ? 'h-10 w-10' : 'h-14 w-14'">
+        :class="isScrolled ? 'h-[54px] w-[54px]' : 'h-14 w-14'">
         <img src="{{ asset('assets/icon.svg') }}" alt="" class="translate-x-0.5 object-contain transition-[width,height] duration-300"
-          :class="isScrolled ? 'h-7 w-7' : 'h-10 w-10'" aria-hidden="true">
+          :class="isScrolled ? 'h-[42px] w-[42px]' : 'h-10 w-10'" aria-hidden="true">
       </span>
       <span class="min-w-0 leading-tight">
         <span class="block truncate text-[11px] font-bold tracking-wide min-[380px]:text-xs sm:text-sm md:text-base">InvenTrack</span>
@@ -51,7 +49,7 @@
       </button>
       <x-user.notifikasi />
       <div class="relative" x-data="{ profileOpen: false }" @keydown.escape.window="profileOpen = false">
-        <button type="button" @click.stop="profileOpen = !profileOpen" :aria-expanded="profileOpen.toString()" aria-haspopup="menu" class="flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-sm font-medium text-white transition hover:bg-white/25 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:h-10 sm:w-10 sm:text-base" aria-label="Buka profil">
+        <button type="button" @click.stop="profileOpen = !profileOpen" :aria-expanded="profileOpen.toString()" aria-haspopup="menu" class="flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#73f0bf] bg-gradient-to-br from-[#20c997] to-[#008b72] text-sm font-bold text-white shadow-[0_0_0_3px_rgba(0,177,156,0.18)] transition duration-200 hover:scale-105 hover:border-[#b4ffdc] hover:shadow-[0_0_0_4px_rgba(0,227,154,0.22)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:h-12 sm:w-12 sm:text-base" aria-label="Buka profil">
           {{ $userInitial }}
         </button>
         <div x-cloak x-show="profileOpen" @click.outside="profileOpen = false" x-transition.origin.top.right role="menu" class="absolute right-0 top-10 z-[60] w-[min(14rem,calc(100vw-1.5rem))] rounded-xl border border-slate-200 bg-white p-2 text-slate-700 shadow-xl sm:top-12">
@@ -60,7 +58,7 @@
             <p class="mt-0.5 text-xs capitalize text-slate-500">{{ $currentUser?->role ?? 'Pengunjung' }}</p>
           </div>
           @auth
-            <form action="{{ route('logout') }}" method="POST">
+            <form action="{{ route('logout') }}" method="POST" data-logout-form>
               @csrf
               <button type="submit" class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-rose-600 transition hover:bg-rose-50"><iconify-icon icon="mdi:logout" aria-hidden="true"></iconify-icon> Keluar</button>
             </form>
@@ -69,16 +67,20 @@
           @endauth
         </div>
       </div>
-      <button type="button" @click="mobileMenuOpen = !mobileMenuOpen" :aria-expanded="mobileMenuOpen.toString()" aria-controls="user-mobile-menu" class="flex h-8 w-8 items-center justify-center rounded-full border border-white/40 bg-white/15 text-white transition hover:bg-white/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-white md:hidden" aria-label="Buka menu navigasi">
-        <iconify-icon :icon="mobileMenuOpen ? 'mdi:close' : 'mdi:menu'" class="text-xl" aria-hidden="true"></iconify-icon>
-      </button>
     </div>
   </nav>
-  <div id="user-mobile-menu" x-cloak x-show="mobileMenuOpen" x-transition.origin.top class="absolute inset-x-0 top-full border-b border-slate-200 bg-white/95 px-4 pb-4 pt-2 text-[#153c36] shadow-lg backdrop-blur-md md:hidden">
-    <nav class="flex w-full flex-col gap-1" aria-label="Navigasi utama">
-      <a data-user-navigation-link href="{{ route('user.beranda') }}" @click="mobileMenuOpen = false" class="rounded-lg px-4 py-3 text-sm font-semibold transition hover:bg-[#e6f8f3]">Beranda</a>
-      <a data-user-navigation-link href="{{ route('user.catalog') }}" @click="mobileMenuOpen = false" class="rounded-lg px-4 py-3 text-sm font-semibold transition hover:bg-[#e6f8f3]">Katalog</a>
-      <a data-user-navigation-link href="{{ route('user.history', ['status' => 'active']) }}" @click="mobileMenuOpen = false" class="rounded-lg px-4 py-3 text-sm font-semibold transition hover:bg-[#e6f8f3]">Riwayat Saya</a>
-    </nav>
-  </div>
 </header>
+
+<nav aria-label="Navigasi utama" class="user-mobile-tabs fixed inset-x-0 bottom-0 z-50 px-4 pb-[max(env(safe-area-inset-bottom),0.65rem)] pt-2 md:hidden">
+  <div class="user-mobile-tabs-inner mx-auto grid max-w-md grid-cols-3 gap-1.5 rounded-[1.4rem] border border-white/80 bg-white/95 p-1.5 shadow-[0_-4px_30px_rgba(0,77,62,0.16),0_8px_24px_rgba(0,77,62,0.10)] backdrop-blur-xl">
+    <a data-user-navigation-link href="{{ route('user.beranda') }}" @class(['user-mobile-tab', 'is-active' => request()->routeIs('user.beranda')]) @if(request()->routeIs('user.beranda')) aria-current="page" @endif>
+      <span class="user-mobile-tab-icon"><iconify-icon icon="mdi:home" class="text-[22px]" aria-hidden="true"></iconify-icon></span><span>Home</span>
+    </a>
+    <a data-user-navigation-link href="{{ route('user.catalog') }}" @class(['user-mobile-tab', 'is-active' => request()->routeIs('user.catalog')]) @if(request()->routeIs('user.catalog')) aria-current="page" @endif>
+      <span class="user-mobile-tab-icon"><iconify-icon icon="mdi:archive-outline" class="text-[22px]" aria-hidden="true"></iconify-icon></span><span>Katalog</span>
+    </a>
+    <a data-user-navigation-link href="{{ route('user.history', ['status' => 'active']) }}" @class(['user-mobile-tab', 'is-active' => request()->routeIs('user.history')]) @if(request()->routeIs('user.history')) aria-current="page" @endif>
+      <span class="user-mobile-tab-icon"><iconify-icon icon="mdi:history" class="text-[22px]" aria-hidden="true"></iconify-icon></span><span>History</span>
+    </a>
+  </div>
+</nav>

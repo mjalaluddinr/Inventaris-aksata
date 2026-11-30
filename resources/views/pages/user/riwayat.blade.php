@@ -24,7 +24,7 @@
                 value="{{ $historySearch }}"
                 maxlength="100"
                 placeholder="Cari riwayat..."
-                class="h-9 w-full rounded-full border border-[#92d9cd] bg-white py-2 pl-4 pr-10 text-xs text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#00a88f] focus:ring-2 focus:ring-[#00a88f]/20 sm:text-sm"
+                class="h-9 w-full rounded-full border border-[#92d9cd] bg-transparent py-2 pl-4 pr-10 text-xs text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#00a88f] focus:ring-2 focus:ring-[#00a88f]/20 sm:text-sm"
               >
               <button type="submit"
                 class="absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-r-full text-[#007f70] transition hover:bg-[#e6f8f3] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#008b7a]"
@@ -43,7 +43,6 @@
                     fn (string $status): bool => in_array($status, ['pending', 'dipinjam'], true),
                 );
                 $loanStatus = $detailStatuses->count() === 1 ? $detailStatuses->first() : 'diproses';
-                $statusLabels = ['pending' => 'Menunggu konfirmasi', 'dipinjam' => 'Sedang dipinjam', 'dikembalikan' => 'Dikembalikan', 'ditolak' => 'Ditolak', 'dibatalkan' => 'Peminjaman Dibatalkan', 'diproses' => 'Beberapa status'];
                 $progressIndex = match ($loanStatus) {
                     'dipinjam' => 1,
                     'dikembalikan' => 2,
@@ -53,12 +52,6 @@
                 $progressIsRejected = in_array($loanStatus, ['ditolak', 'dibatalkan'], true);
                 $isOverdue = $loanStatus === 'dipinjam'
                     && $loan->tanggal_rencana_kembali?->isBefore(today()) === true;
-                $historyDateLabel = match ($loanStatus) {
-                    'dikembalikan' => 'Tanggal dikembalikan',
-                    'dibatalkan' => 'Tanggal dibatalkan',
-                    'ditolak' => 'Tanggal ditolak',
-                    default => 'Tanggal rencana kembali',
-                };
                 $historyDate = match ($loanStatus) {
                     'dikembalikan' => $loan->detailPeminjamans
                         ->where('status', 'dikembalikan')
@@ -69,32 +62,43 @@
                         ->max('updated_at'),
                     default => $loan->tanggal_rencana_kembali,
                 };
-                $statusStyle = match (true) {
-                    $isOverdue => 'bg-amber-100 text-amber-800',
-                    $loanStatus === 'pending' => 'bg-sky-100 text-sky-800',
-                    $loanStatus === 'dipinjam' => 'bg-emerald-100 text-emerald-800',
-                    $loanStatus === 'dikembalikan' => 'bg-slate-100 text-slate-700',
-                    $loanStatus === 'ditolak', $loanStatus === 'dibatalkan' => 'bg-rose-100 text-rose-800',
-                    default => 'bg-slate-100 text-slate-700',
-                };
+                $loanHasBeenConfirmed = $loan->tanggal_pinjam !== null;
+                $loanHeaderLabel = $loanHasBeenConfirmed
+                    ? 'Dikonfirmasi'
+                    : match ($loanStatus) {
+                        'ditolak' => 'Ditolak',
+                        'dibatalkan' => 'Dibatalkan',
+                        default => 'Diajukan',
+                    };
+                $loanHeaderDate = $loanHasBeenConfirmed
+                    ? $loan->tanggal_pinjam
+                    : (in_array($loanStatus, ['ditolak', 'dibatalkan'], true)
+                        ? ($historyDate ?? $loan->tanggal_pengajuan)
+                        : $loan->tanggal_pengajuan);
+                $loanHeaderDateLabel = $loanHeaderDate?->copy()
+                    ->setTimezone('Asia/Jakarta')
+                    ->locale('id')
+                    ->translatedFormat($loanHasBeenConfirmed ? 'd M Y, H:i' : 'd M Y');
+                $loanHeaderDateTime = $loanHeaderDate?->copy()
+                    ->setTimezone('Asia/Jakarta')
+                    ->toIso8601String();
                 $progressSteps = ['Diajukan', 'Dipinjam', 'Dikembalikan'];
               @endphp
               <article data-loan-state="{{ $loan->peminjaman_id }}:{{ $loanStatus }}:{{ $loan->detailPeminjamans->pluck('status')->implode(',') }}:{{ $isOverdue ? '1' : '0' }}" x-data="{ qrOpen: false, cancellationOpen: false }" @keydown.escape.window="qrOpen = false; cancellationOpen = false" class="user-card-enter overflow-hidden rounded-xl border border-[#d1e6e1] bg-white shadow-[0_2px_5px_rgba(20,55,48,0.12)]">
-                <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-4 py-3.5 sm:px-5">
-                  <div class="min-w-0">
-                    <h2 class="text-sm font-bold tracking-wide text-slate-900 sm:text-base">Pesanan peminjaman</h2>
-                    <p class="mt-1 text-[11px] text-slate-500">Diajukan {{ $loan->tanggal_pengajuan?->format('d M Y') ?? '—' }}</p>
-                  </div>
-                  <div class="flex shrink-0 flex-col items-end gap-1.5">
-                    <span class="rounded-full px-3 py-1 text-[10px] font-semibold {{ $statusStyle }}">
-                      {{ $isOverdue ? 'Jatuh tempo' : ($statusLabels[$loanStatus] ?? ucfirst($loanStatus)) }}
+                <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-slate-200 px-4 py-3.5 sm:px-5">
+                  <p class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                    <span class="break-words text-sm font-bold tracking-wide text-slate-900 sm:text-base">{{ $loan->kode_peminjaman }}</span>
+                    <span class="shrink-0 text-slate-300" aria-hidden="true">·</span>
+                    <span class="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[11px] font-medium text-slate-500 sm:text-xs">
+                      {{ $loanHeaderLabel }}
+                      @if ($loanHeaderDateLabel)
+                        <time datetime="{{ $loanHeaderDateTime }}">{{ $loanHeaderDateLabel }}</time>
+                      @endif
+                      @if ($isOverdue)
+                        <span class="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-semibold leading-tight text-amber-800">Jatuh tempo</span>
+                      @endif
                     </span>
-                    @if ($historyDate)
-                      <span class="text-right text-[10px] font-bold text-slate-700">
-                        {{ $historyDateLabel }}: {{ $historyDate->format('d M Y') }}
-                      </span>
-                    @endif
-                  </div>
+                  </p>
                 </div>
                 <div class="divide-y divide-slate-100 px-4 sm:px-5">
                   @foreach ($loan->detailPeminjamans as $detail)
@@ -132,7 +136,7 @@
                                   ? 'Tahap saat ini: ' . $stepLabelText
                                   : ($stepIsCompleted ? 'Selesai: ' . $stepLabelText : 'Belum: ' . $stepLabelText));
                       @endphp
-                      <li class="relative flex min-w-0 flex-col items-center text-center">
+                      <li class="relative flex min-w-0 flex-col items-center text-center" aria-label="{{ $stepStatusText }}" @if ($stepIsCurrent) aria-current="step" @endif>
                         @if ($stepIndex > 0)
                           <span class="absolute left-0 right-1/2 top-[11px] h-0.5 {{ $stepIsRejected || ($stepIndex <= $progressIndex && ! $progressIsRejected) ? 'bg-[#00c99c]' : ($progressIsRejected && $stepIndex > 1 ? 'bg-slate-200' : 'bg-slate-200') }}" aria-hidden="true"></span>
                         @endif
@@ -150,13 +154,16 @@
                             <span class="h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true"></span>
                           @endif
                         </span>
-                        <span class="mt-1.5 max-w-full px-0.5 text-[8px] leading-tight {{ $stepIsRejected ? 'font-bold text-rose-700' : ($stepIsCompleted || $stepIsCurrent ? 'font-semibold text-[#007f70]' : 'text-slate-400') }} sm:text-[10px]">{{ $stepStatusText }}</span>
+                        <span class="mt-1.5 max-w-full px-0.5 text-[8px] leading-tight {{ $stepIsRejected ? 'font-bold text-rose-700' : ($stepIsCompleted || $stepIsCurrent ? 'font-semibold text-[#007f70]' : 'text-slate-400') }} sm:text-[10px]">{{ $stepLabelText }}</span>
                       </li>
                     @endforeach
                   </ol>
                 </div>
                 @if ($hasActiveItems)
-                  <p class="mx-4 mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-center text-[10px] leading-relaxed text-amber-950 sm:mx-5"><strong>Pengembalian dilakukan sekaligus, bukan sebagian. Jika barang kembali setengah akan ada konsekuensi dari SARPRAS.</strong></p>
+                  <aside role="note" class="mx-3 mb-3 flex items-center justify-center gap-2.5 rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 to-[#fffdf5] px-3.5 py-3 text-center text-[11px] leading-relaxed text-amber-950 shadow-[0_2px_8px_rgba(146,93,10,0.06)] sm:mx-5 sm:px-4">
+                    <iconify-icon icon="mdi:alert-circle-outline" class="mt-0.5 shrink-0 text-lg text-amber-600 sm:mt-0" aria-hidden="true"></iconify-icon>
+                    <p class="text-center"><strong class="font-semibold">Pengembalian harus dilakukan sekaligus, bukan sebagian.</strong> Jika barang dikembalikan setengah, akan ada konsekuensi dari SARPRAS.</p>
+                  </aside>
                 @endif
                 <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-slate-100 bg-[#fbfefd] px-4 py-3 sm:px-5">
                   <p class="min-w-0 text-[10px] text-slate-500"><span class="font-semibold text-slate-600">Keperluan:</span> {{ $loan->keperluan ?: '—' }}</p>
@@ -184,12 +191,13 @@
                           <div class="flex h-64 w-64 max-w-full items-center justify-center rounded-xl border border-slate-200 bg-white p-3" data-loan-qr="{{ $loan->kode_peminjaman }}" role="img" aria-label="QR untuk pesanan peminjaman">
                             <span class="text-center text-xs text-slate-500">Menyiapkan QR...</span>
                           </div>
-                          <div class="mt-2 space-y-1">
+                          <p class="mt-2 text-[10px] text-slate-500">{{ $loan->kode_peminjaman }}</p>
+                          <div class="mt-1 space-y-1">
                             @foreach ($loan->detailPeminjamans as $detail)
                               <p class="text-sm font-semibold text-slate-900">{{ $detail->barang?->nama_barang ?? 'Barang tidak tersedia' }} × {{ $detail->jumlah_pinjam }}</p>
                             @endforeach
                           </div>
-                          <p class="mt-4 w-full rounded-full bg-sky-100 px-4 py-2.5 text-[11px] font-semibold leading-relaxed text-sky-900">Tunjukkan QR ini ke Admin/Laboran untuk dipindai.</p>
+                          <p class="mt-4 w-fit max-w-full rounded-full bg-sky-100 px-4 py-2.5 text-[11px] font-semibold leading-relaxed text-sky-900">Tunjukkan QR ini ke Admin/Laboran untuk dipindai.</p>
                           <button type="button" @click="qrOpen = false" class="mt-4 self-end rounded-lg border border-[#92d9cd] px-4 py-2 text-xs font-semibold text-[#007f70] transition hover:bg-[#e6f8f3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008b7a]">Tutup</button>
                         </div>
                       </section>

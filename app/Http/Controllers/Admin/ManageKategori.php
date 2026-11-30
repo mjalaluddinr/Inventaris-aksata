@@ -22,12 +22,13 @@ class ManageKategori extends Controller
             ->withCount('barangs')
             ->when($filters['search'] ?? null, function ($query, string $search): void {
                 $query->where(function ($query) use ($search): void {
-                    $query->where('nama_kategori', 'like', '%'.$search.'%')
+                    $query->where('kode_kategori', 'like', '%'.$search.'%')
+                        ->orWhere('nama_kategori', 'like', '%'.$search.'%')
                         ->orWhere('keterangan', 'like', '%'.$search.'%');
                 });
             })
             ->orderByDesc('created_at')
-            ->orderBy('nama_kategori')
+            ->orderByDesc('kode_kategori')
             ->paginate(10)
             ->withQueryString();
 

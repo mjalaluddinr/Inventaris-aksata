@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\InventoryCodeGenerator;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -25,6 +26,15 @@ class Toolbox extends Model
         'nama_toolbox',
         'keterangan',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Toolbox $toolbox): void {
+            if (blank($toolbox->kode_toolbox)) {
+                $toolbox->kode_toolbox = app(InventoryCodeGenerator::class)->nextFor($toolbox);
+            }
+        });
+    }
 
     protected function casts(): array
     {

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\InventoryCodeGenerator;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -9,7 +10,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class Barang extends Model
@@ -38,6 +38,15 @@ class Barang extends Model
         'kelayakan',
         'spesifikasi',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Barang $barang): void {
+            if (blank($barang->kode_barang)) {
+                $barang->kode_barang = app(InventoryCodeGenerator::class)->nextFor($barang);
+            }
+        });
+    }
 
     /**
      * The accessors to append to the model's array form.
@@ -70,17 +79,13 @@ class Barang extends Model
                 return null;
             }
 
-            $isSupabaseImage = str_starts_with($imagePath, self::SUPABASE_IMAGE_PATH_PREFIX);
-            if ($isSupabaseImage) {
+            // Strip legacy supabase prefix if present in old data
+            if (str_starts_with($imagePath, self::SUPABASE_IMAGE_PATH_PREFIX)) {
                 $imagePath = substr($imagePath, strlen(self::SUPABASE_IMAGE_PATH_PREFIX));
             }
 
             if (preg_match('/\Abarang_img\/[A-Za-z0-9._-]+\.(?:jpe?g|png|webp)\z/i', $imagePath) !== 1) {
                 return null;
-            }
-
-            if ($isSupabaseImage) {
-                return Storage::disk('supabase')->url($imagePath);
             }
 
             $pathSegments = explode('/', $imagePath);

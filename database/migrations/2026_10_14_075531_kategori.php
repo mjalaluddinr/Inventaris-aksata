@@ -10,6 +10,7 @@ return new class extends Migration
     {
         Schema::create('kategori', function (Blueprint $table) {
             $table->uuid('kategori_id')->primary();
+            $table->string('kode_kategori', 20)->unique('uq_kategori_kode');
             $table->string('nama_kategori', 255)->unique('uq_kategori_nama');
             $table->string('keterangan', 255)->nullable();
             $table->timestamp('created_at')->useCurrent();

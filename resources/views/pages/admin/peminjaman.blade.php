@@ -7,7 +7,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="color-scheme" content="light">
     <link rel="icon" type="image/svg+xml" href="{{ asset('assets/icon.svg') }}">
-    <title>Pratinjau Laporan Peminjaman {{ $year }}</title>
+    <title>Pratinjau Laporan Peminjaman {{ now()->setDate($year, $month, 1)->translatedFormat('F Y') }}</title>
     @fonts('poppins')
     @vite('resources/css/app.css')
     <style>
@@ -75,7 +75,8 @@
         </a>
         <div class="min-w-0">
           <h1 class="truncate text-sm font-bold sm:text-base">Pratinjau Laporan</h1>
-          <p class="truncate text-xs text-emerald-100">Peminjaman · Tahun {{ $year }}</p>
+          <p class="truncate text-xs text-emerald-100">Peminjaman ·
+            {{ now()->setDate($year, $month, 1)->translatedFormat('F Y') }}</p>
         </div>
       </div>
 
@@ -92,9 +93,12 @@
     </header>
 
     @php
-      $yearTotal = $monthlyLoans->sum('total');
-      $highestMonthlyTotal = $monthlyLoans->max('total');
-      $highestMonth = $monthlyLoans->firstWhere('total', $highestMonthlyTotal);
+      $periodStart = now()->setDate($year, $month, 1);
+      $periodLabel = $periodStart->translatedFormat('F Y');
+      $periodTotal = $weeklyLoans->sum('total');
+      $weekCount = $weeklyLoans->count();
+      $highestWeeklyTotal = $weeklyLoans->max('total');
+      $highestWeek = $weeklyLoans->firstWhere('total', $highestWeeklyTotal);
     @endphp
 
     <main class="loan-print-stage min-h-[calc(100vh-4rem)] w-full bg-white">
@@ -105,58 +109,61 @@
               <p class="text-xs font-bold tracking-[0.2em] text-[#008b7a]">INVENTRACK <span
                   class="font-medium tracking-normal text-slate-400">/ LAPORAN</span></p>
               <h2 class="mt-2 text-2xl font-bold tracking-tight text-[#064e3b] sm:text-3xl">Laporan Peminjaman</h2>
-              <p class="mt-1 text-sm text-slate-500">Ringkasan aktivitas peminjaman sepanjang tahun</p>
+              <p class="mt-1 text-sm text-slate-500">Ringkasan peminjaman berdasarkan minggu dalam bulan</p>
             </div>
             <div class="shrink-0 rounded-xl border border-[#cce8df] bg-[#f0faf6] px-4 py-3 text-right">
-              <p class="text-[11px] font-semibold text-[#52776d]">TAHUN</p>
-              <p class="mt-0.5 text-xl font-bold text-[#007f70]">{{ $year }}</p>
+              <p class="text-[11px] font-semibold text-[#52776d]">PERIODE</p>
+              <p class="mt-0.5 text-xl font-bold text-[#007f70]">{{ $periodLabel }}</p>
             </div>
           </div>
         </header>
 
-        <section class="mt-5 grid grid-cols-3 gap-3" aria-label="Ringkasan tahunan">
+        <section class="mt-5 grid grid-cols-3 gap-3" aria-label="Ringkasan periode">
           <div class="rounded-xl border border-[#d9ebe5] bg-[#f7fcfa] px-4 py-3">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-[#69847c]">Total peminjaman</p>
-            <p class="mt-1 text-2xl font-bold text-[#086b5d]">{{ number_format($yearTotal, 0, ',', '.') }}</p>
-            <p class="text-[10px] text-slate-500">pengajuan pada {{ $year }}</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-[#69847c]">Total unit barang dipinjam</p>
+            <p class="mt-1 text-2xl font-bold text-[#086b5d]">{{ number_format($periodTotal, 0, ',', '.') }}</p>
+            <p class="text-[10px] text-slate-500">unit barang dipinjam pada {{ $periodLabel }}</p>
           </div>
           <div class="rounded-xl border border-[#d9ebe5] bg-[#f7fcfa] px-4 py-3">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-[#69847c]">Rata-rata bulanan</p>
-            <p class="mt-1 text-2xl font-bold text-[#086b5d]">{{ number_format($yearTotal / 12, 1, ',', '.') }}</p>
-            <p class="text-[10px] text-slate-500">pengajuan per bulan</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-[#69847c]">Rata-rata unit per minggu</p>
+            <p class="mt-1 text-2xl font-bold text-[#086b5d]">
+              {{ number_format($periodTotal / max(1, $weekCount), 1, ',', '.') }}</p>
+            <p class="text-[10px] text-slate-500">unit barang per minggu</p>
           </div>
           <div class="rounded-xl border border-[#d9ebe5] bg-[#f7fcfa] px-4 py-3">
-            <p class="text-[10px] font-bold uppercase tracking-wider text-[#69847c]">Bulan tertinggi</p>
-            <p class="mt-1 truncate text-xl font-bold text-[#086b5d]">{{ $highestMonth['label'] ?? '-' }}</p>
-            <p class="text-[10px] text-slate-500">{{ number_format($highestMonthlyTotal, 0, ',', '.') }} pengajuan</p>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-[#69847c]">Minggu tertinggi</p>
+            <p class="mt-1 truncate text-xl font-bold text-[#086b5d]">{{ $highestWeek['label'] ?? '-' }}</p>
+            <p class="text-[10px] text-slate-500">{{ number_format($highestWeeklyTotal, 0, ',', '.') }} unit barang</p>
           </div>
         </section>
 
-        <section class="mt-6" aria-label="Grafik peminjaman bulanan">
+        <section class="mt-6" aria-label="Grafik peminjaman mingguan">
           <div class="flex flex-wrap items-end justify-between gap-2">
             <div>
-              <h3 class="text-base font-bold text-slate-800">Tren peminjaman bulanan</h3>
-              <p class="mt-1 text-xs text-slate-500">Jumlah pengajuan per bulan selama {{ $year }}</p>
+              <h3 class="text-base font-bold text-slate-800">Tren jumlah unit barang dipinjam</h3>
+              <p class="mt-1 text-xs text-slate-500">Jumlah unit barang dipinjam per minggu selama {{ $periodLabel }}
+              </p>
             </div>
             <div class="flex items-center gap-2 text-[11px] font-semibold text-[#315d56]">
               <span class="h-3 w-2 rounded-sm bg-[#008b7a]"></span>
-              Peminjaman
+              Unit barang
             </div>
           </div>
-          <x-admin.grafik :monthly-loans="$monthlyLoans" :year="$year" chart-id="print-loan-report-chart"
+          <x-admin.grafik :weekly-loans="$weeklyLoans" :period-label="$periodLabel" chart-id="print-loan-report-chart"
             class="loan-print-chart mt-3 rounded-xl border border-[#d9ebe5] bg-[#f7fcfa] px-2 py-3 sm:px-4" />
         </section>
 
-        <section class="mt-5" aria-label="Rangkuman per bulan">
+        <section class="mt-5" aria-label="Rangkuman per minggu">
           <div class="mb-2 flex items-center justify-between">
-            <h3 class="text-sm font-bold text-slate-800">Rangkuman per bulan</h3>
-            <span class="text-[10px] font-medium text-slate-500">Total pengajuan</span>
+            <h3 class="text-sm font-bold text-slate-800">Rangkuman per minggu</h3>
+            <span class="text-[10px] font-medium text-slate-500">Total unit barang</span>
           </div>
           <div class="grid grid-cols-2 gap-x-6 sm:grid-cols-3">
-            @foreach ($monthlyLoans as $month)
+            @foreach ($weeklyLoans as $week)
               <div class="flex items-center justify-between border-b border-[#e5efeb] py-1.5 text-xs">
-                <span class="text-slate-600">{{ $month['label'] }}</span>
-                <span class="font-bold text-[#14594e]">{{ number_format($month['total'], 0, ',', '.') }}</span>
+                <span class="text-slate-600">{{ $week['label'] }} <span
+                    class="text-slate-400">({{ $week['date_range'] }})</span></span>
+                <span class="font-bold text-[#14594e]">{{ number_format($week['total'], 0, ',', '.') }}</span>
               </div>
             @endforeach
           </div>
@@ -165,7 +172,7 @@
         <footer
           class="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#dcebe6] pt-3 text-[10px] text-slate-500">
           <span>Laporan dibuat {{ now()->translatedFormat('d F Y') }}.</span>
-          <span>Inventrack · Laporan Peminjaman {{ $year }}</span>
+          <span>Inventrack · Laporan Peminjaman {{ $periodLabel }}</span>
         </footer>
       </article>
     </main>
@@ -250,7 +257,30 @@
                     </thead>
                     <tbody class="divide-y divide-[#dce7e4] text-slate-800">
                       @foreach ($peminjamans as $loan)
-                        <tr class="align-top transition hover:bg-[#f8fcfb]">
+                        @php
+                          $previewDetail = $loan->detailPeminjamans->first();
+                          $additionalUnitCount = $loan->detailPeminjamans->skip(1)->sum(
+                              fn ($detail) => $activeTab === 'borrowed'
+                                  ? $detail->jumlah_pinjam - $detail->jumlah_kembali
+                                  : $detail->jumlah_pinjam,
+                          );
+                        @endphp
+                        <tr x-data="{
+                            detailOpen: false,
+                            openLoanDetails(event) {
+                                if (event.target.closest('button, a, input, select, textarea, label, form')) return;
+                                this.detailOpen = true;
+                            },
+                            handleLoanDetailsKeydown(event) {
+                                if (event.target !== event.currentTarget || !['Enter', ' '].includes(event.key)) return;
+                                event.preventDefault();
+                                this.detailOpen = true;
+                            }
+                        }" data-loan-row="{{ $loan->peminjaman_id }}" tabindex="0"
+                          aria-label="Buka detail peminjaman {{ $loan->kode_peminjaman }}" aria-haspopup="dialog"
+                          aria-controls="loan-detail-{{ $loan->peminjaman_id }}" @click="openLoanDetails($event)"
+                          @keydown="handleLoanDetailsKeydown($event)"
+                          class="cursor-pointer align-top transition hover:bg-[#f8fcfb] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#008b7a]">
                           <td class="whitespace-nowrap px-3 py-3 sm:px-4">
                             <span class="font-medium">{{ $loan->kode_peminjaman }}</span>
                             @if ($loan->hasCancellationRequest() && $activeTab === 'pending')
@@ -263,19 +293,63 @@
                             <span
                               class="font-medium">{{ trim(($loan->akun?->first_name ?? '') . ' ' . ($loan->akun?->last_name ?? '')) ?: $loan->akun?->username ?? 'Pengguna' }}</span>
                           </td>
-                          <td class="px-3 py-3 sm:px-4">
-                            @foreach ($loan->detailPeminjamans as $detail)
-                              <div class="mb-2 min-w-0">
-                                <span
-                                  class="block whitespace-nowrap">{{ $detail->barang?->nama_barang ?? 'Barang tidak tersedia' }}</span>
+                          <td class="px-3 py-3 sm:px-4"
+                            data-loan-item-preview="{{ $previewDetail?->barang?->nama_barang ?? 'Barang tidak tersedia' }}">
+                            <span class="block whitespace-nowrap">
+                              {{ $previewDetail?->barang?->nama_barang ?? 'Barang tidak tersedia' }}
+                            </span>
+                            @if ($additionalUnitCount > 0)
+                              <strong class="mt-1 block whitespace-nowrap text-xs">+{{ $additionalUnitCount }} unit barang lainnya</strong>
+                            @endif
+                            <template x-teleport="body">
+                              <div x-cloak x-show="detailOpen" x-transition.opacity
+                                class="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-4"
+                                role="presentation" @click.self="detailOpen = false"
+                                @keydown.escape.window="detailOpen = false">
+                                <section x-show="detailOpen" x-transition.opacity
+                                  id="loan-detail-{{ $loan->peminjaman_id }}"
+                                  class="my-auto w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl"
+                                  role="dialog" aria-modal="true"
+                                  aria-labelledby="loan-detail-title-{{ $loan->peminjaman_id }}">
+                                  <header class="flex items-start justify-between border-b border-slate-100 px-5 py-4">
+                                    <div>
+                                      <h2 id="loan-detail-title-{{ $loan->peminjaman_id }}"
+                                        class="font-bold text-slate-900">Detail Barang Peminjaman</h2>
+                                      <p class="mt-1 text-xs text-slate-500">{{ $loan->kode_peminjaman }}</p>
+                                    </div>
+                                    <button type="button" @click="detailOpen = false"
+                                      class="flex h-9 w-9 items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#008b7a]"
+                                      aria-label="Tutup detail peminjaman">
+                                      <iconify-icon icon="mdi:close" class="text-xl" aria-hidden="true"></iconify-icon>
+                                    </button>
+                                  </header>
+                                  <div class="max-h-[65vh] space-y-3 overflow-y-auto p-5">
+                                    @foreach ($loan->detailPeminjamans as $detail)
+                                      <article
+                                        data-loan-detail-item="{{ $detail->barang?->nama_barang ?? 'Barang tidak tersedia' }}"
+                                        class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                                        <h3 class="font-semibold text-slate-900">
+                                          {{ $detail->barang?->nama_barang ?? 'Barang tidak tersedia' }}
+                                        </h3>
+                                        <p class="mt-1 text-sm text-slate-600">
+                                          {{ $activeTab === 'borrowed' ? 'Sisa dipinjam' : 'Jumlah pinjam' }}:
+                                          x{{ $activeTab === 'borrowed' ? $detail->jumlah_pinjam - $detail->jumlah_kembali : $detail->jumlah_pinjam }}
+                                        </p>
+                                      </article>
+                                    @endforeach
+                                  </div>
+                                </section>
                               </div>
-                            @endforeach
+                            </template>
                           </td>
                           <td class="px-3 py-3 sm:px-4">
-                            @foreach ($loan->detailPeminjamans as $detail)
-                              <span
-                                class="mb-1 block whitespace-nowrap">x{{ $activeTab === 'borrowed' ? $detail->jumlah_pinjam - $detail->jumlah_kembali : $detail->jumlah_pinjam }}</span>
-                            @endforeach
+                            @if ($previewDetail)
+                              <span class="block whitespace-nowrap">
+                                x{{ $activeTab === 'borrowed' ? $previewDetail->jumlah_pinjam - $previewDetail->jumlah_kembali : $previewDetail->jumlah_pinjam }}
+                              </span>
+                            @else
+                              <span>—</span>
+                            @endif
                           </td>
                           <td class="whitespace-nowrap px-3 py-3 leading-relaxed sm:px-4">{{ $loan->keperluan ?: '—' }}
                           </td>
@@ -303,7 +377,7 @@
                           @endif
                           <td class="whitespace-nowrap px-3 py-3 sm:px-4">
                             @if ($activeTab === 'pending')
-                              <div x-data="{ confirmOpen: false, rejectOpen: false }" class="flex items-center gap-1.5">
+                              <div x-data="{ confirmOpen: @js($activeTab === 'pending' && ($confirmId ?? null) === $loan->peminjaman_id), rejectOpen: false }" class="flex items-center gap-1.5">
                                 <button type="button" @click="confirmOpen = true"
                                   class="inline-flex items-center gap-1 rounded-md bg-[#00d69f] px-2.5 py-1.5 text-[10px] font-semibold text-[#003f38] transition hover:bg-[#36e9b3]">
                                   <iconify-icon icon="mdi:check" aria-hidden="true"></iconify-icon>
@@ -345,85 +419,135 @@
                                           @foreach ($loan->detailPeminjamans as $detail)
                                             @php
                                               $locations = $detail->barang?->lokasiBarangs ?? collect();
-                                              $reservedByRoom = $detail->logMutasiBarangs
-                                                  ->filter(
-                                                      static fn($reservation): bool => $reservation->ruangan_id !==
-                                                          null,
-                                                  )
-                                                  ->groupBy('ruangan_id')
-                                                  ->map(
-                                                      static fn($reservations): int => (int) $reservations->sum(
-                                                          'jumlah',
-                                                      ),
+                                              $reservations = $detail->logMutasiBarangs;
+                                              $reservedByLocation = collect();
+                                              $reservationLocations = collect();
+                                              foreach ($reservations as $reservation) {
+                                                  $toolboxId = $reservation->reservationToolboxId();
+                                                  $matchingLocations = $locations->filter(
+                                                      static fn($location): bool => $location->ruangan_id ===
+                                                          $reservation->ruangan_id &&
+                                                          $location->lemari_id === $reservation->lemari_asal_id &&
+                                                          ($toolboxId === null || $location->toolbox_id === $toolboxId),
                                                   );
-                                              $roomOptions = $locations
+                                                  $reservationLocation =
+                                                      $matchingLocations->count() === 1
+                                                          ? $matchingLocations->first()
+                                                          : null;
+                                                  $reservationLocations->put(
+                                                      $reservation->log_mutasi_barang_id,
+                                                      $reservationLocation,
+                                                  );
+                                                  if ($reservationLocation !== null) {
+                                                      $locationId = $reservationLocation->lokasi_barang_id;
+                                                      $reservedByLocation->put(
+                                                          $locationId,
+                                                          (int) ($reservedByLocation->get($locationId, 0) +
+                                                              $reservation->jumlah),
+                                                      );
+                                                  }
+                                              }
+                                              $locationOptions = $locations
                                                   ->filter(static fn($location): bool => $location->ruangan !== null)
-                                                  ->groupBy('ruangan_id')
+                                                  ->keyBy('lokasi_barang_id')
                                                   ->map(
-                                                      static fn($roomLocations, $roomId): array => [
-                                                          'room' => $roomLocations->first()->ruangan,
+                                                      fn($location): array => [
+                                                          'location' => $location,
                                                           'available' =>
-                                                              (int) $roomLocations->sum('stok_tersedia') +
-                                                              (int) ($reservedByRoom[$roomId] ?? 0),
+                                                              (int) $location->stok_tersedia +
+                                                              (int) ($reservedByLocation[$location->lokasi_barang_id] ??
+                                                                  0),
                                                       ],
                                                   )
-                                                  ->filter(static fn(array $room): bool => $room['available'] > 0)
+                                                  ->filter(
+                                                      static fn(array $location): bool => $location['available'] > 0,
+                                                  )
                                                   ->sortBy(
-                                                      static fn(array $room): string => $room['room']->nama_ruangan,
+                                                      static fn(array $option): string => implode(' ', [
+                                                          $option['location']->ruangan?->nama_ruangan ?? '',
+                                                          $option['location']->lemari?->nama_lemari ?? '',
+                                                          $option['location']->toolbox?->nama_toolbox ?? '',
+                                                      ]),
                                                       SORT_NATURAL | SORT_FLAG_CASE,
                                                   );
-                                              $canChooseRoom =
+                                              $canChooseLocation =
                                                   $locations->isNotEmpty() &&
-                                                  $detail->logMutasiBarangs->isNotEmpty() &&
-                                                  $detail->logMutasiBarangs->every(
-                                                      static fn($reservation): bool => $reservation->ruangan_id !==
-                                                          null,
+                                                  $reservations->isNotEmpty() &&
+                                                  $reservations->every(
+                                                      fn($reservation): bool => $reservation->ruangan_id !== null &&
+                                                          $reservationLocations->get(
+                                                              $reservation->log_mutasi_barang_id,
+                                                          ) !== null,
                                                   );
                                             @endphp
-                                            <div class="rounded-xl border border-[#dce7e4] bg-[#fbfefd] p-3.5">
+                                            <div x-data="{ hasEmptyAllocation: false }"
+                                              x-init="hasEmptyAllocation = [...$el.querySelectorAll('[data-allocation-quantity]')].some(input => input.value.trim() === '')"
+                                              @input="hasEmptyAllocation = [...$el.querySelectorAll('[data-allocation-quantity]')].some(input => input.value.trim() === '')"
+                                              class="rounded-xl border border-[#dce7e4] bg-[#fbfefd] p-3.5">
                                               <div class="flex items-start justify-between gap-3">
-                                                <p class="text-sm font-bold text-slate-900">
-                                                  {{ $detail->barang?->nama_barang ?? 'Barang tidak tersedia' }}</p>
+                                                <p class="min-w-0 break-words text-sm font-bold text-slate-900">
+                                                  {{ $detail->barang?->nama_barang ?? 'Barang tidak tersedia' }}<span
+                                                    x-cloak x-show="hasEmptyAllocation" class="ml-1 text-rose-600"><span
+                                                      aria-hidden="true">*</span><span class="sr-only"> (wajib
+                                                      diisi)</span></span>
+                                                </p>
                                                 <span
                                                   class="shrink-0 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-bold text-emerald-800">×{{ number_format($detail->jumlah_pinjam, 0, ',', '.') }}</span>
                                               </div>
-                                              @if ($canChooseRoom && $roomOptions->isNotEmpty())
-                                                <p class="mt-3 text-xs text-slate-600">Bagi jumlah pinjaman ke satu atau
-                                                  beberapa ruangan.</p>
+                                              @if ($canChooseLocation && $locationOptions->isNotEmpty())
                                                 <div class="mt-2 space-y-2">
-                                                  @foreach ($roomOptions as $roomId => $roomOption)
+                                                  @foreach ($locationOptions as $locationId => $locationOption)
                                                     @php
                                                       $allocationInputId =
                                                           'pickup-quantity-' .
                                                           $detail->detail_peminjaman_id .
                                                           '-' .
-                                                          $roomId;
+                                                          $locationId;
                                                       $allocationErrorKey =
                                                           'allocations.' .
                                                           $detail->detail_peminjaman_id .
                                                           '.' .
-                                                          $roomId;
+                                                          $locationId;
                                                       $selectedQuantity = old(
                                                           'allocations.' .
                                                               $detail->detail_peminjaman_id .
                                                               '.' .
-                                                              $roomId,
-                                                          $reservedByRoom[$roomId] ?? 0,
+                                                              $locationId,
+                                                          $reservedByLocation[$locationId] ?? 0,
                                                       );
+                                                      $location = $locationOption['location'];
                                                     @endphp
                                                     <div class="rounded-lg border border-slate-200 bg-white px-3 py-2.5">
                                                       <div class="flex items-center justify-between gap-3">
                                                         <label for="{{ $allocationInputId }}"
-                                                          class="min-w-0 text-xs font-semibold text-slate-800">{{ $roomOption['room']->nama_ruangan }}</label>
-                                                        <span class="shrink-0 text-[11px] text-slate-500">Maks. untuk
-                                                          pinjaman
-                                                          {{ number_format($roomOption['available'], 0, ',', '.') }}</span>
+                                                          class="min-w-0 text-xs font-semibold text-slate-800">
+                                                          <span
+                                                            class="block">{{ $location->ruangan->nama_ruangan }}</span>
+                                                          <span
+                                                            class="mt-1 block text-[11px] font-medium text-slate-500">
+                                                            @if ($location->lemari_id === null)
+                                                              Tidak di dalam lemari
+                                                            @else
+                                                              Lemari:
+                                                              {{ $location->lemari?->nama_lemari ?? 'Data lemari tidak tersedia' }}
+                                                            @endif
+                                                            @if ($location->toolbox_id !== null)
+                                                              · Toolbox:
+                                                              {{ $location->toolbox?->nama_toolbox ?? 'Data toolbox tidak tersedia' }}
+                                                            @endif
+                                                          </span>
+                                                        </label>
+                                                        <span class="shrink-0 text-[11px] text-slate-500">Maks.
+                                                          Dipinjamkan:
+                                                          {{ number_format($locationOption['available'], 0, ',', '.') }}</span>
                                                       </div>
                                                       <input id="{{ $allocationInputId }}"
-                                                        name="allocations[{{ $detail->detail_peminjaman_id }}][{{ $roomId }}]"
+                                                        name="allocations[{{ $detail->detail_peminjaman_id }}][{{ $locationId }}]"
                                                         type="number" inputmode="numeric" min="0"
-                                                        max="{{ $roomOption['available'] }}"
+                                                        max="{{ $locationOption['available'] }}"
                                                         value="{{ $selectedQuantity }}" required
+                                                        data-allocation-quantity
+                                                        data-skip-admin-field-indicator
                                                         class="mt-2 block h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-800 focus:border-[#008b7a] focus:outline-none focus:ring-2 focus:ring-[#008b7a]/25">
                                                       @if ($errors->has($allocationErrorKey))
                                                         <p class="mt-1 text-xs font-medium text-rose-600">
@@ -437,14 +561,32 @@
                                                     {{ $errors->first('allocations.' . $detail->detail_peminjaman_id) }}
                                                   </p>
                                                 @endif
-                                              @elseif ($canChooseRoom)
-                                                <p class="mt-2 text-xs text-amber-700">Stok ruangan tidak dapat dipilih;
-                                                  lokasi reservasi saat ini akan dipertahankan.</p>
+                                              @elseif ($canChooseLocation)
+                                                <p class="mt-2 text-xs text-amber-700">Sumber stok tidak dapat dipilih;
+                                                  alokasi saat ini akan dipertahankan.</p>
                                                 @foreach ($detail->logMutasiBarangs as $reservation)
                                                   <div
                                                     class="mt-2 flex items-center justify-between gap-3 rounded-lg border border-slate-100 bg-white px-3 py-2.5 text-xs">
+                                                    @php
+                                                      $reservationLocation = $reservationLocations->get(
+                                                          $reservation->log_mutasi_barang_id,
+                                                      );
+                                                    @endphp
                                                     <p class="min-w-0 font-semibold text-slate-800">
-                                                      {{ $reservation->ruangan?->nama_ruangan ?? 'Lokasi tidak tersedia' }}
+                                                      <span
+                                                        class="block">{{ $reservation->ruangan?->nama_ruangan ?? 'Lokasi tidak tersedia' }}</span>
+                                                      <span class="mt-1 block font-medium text-slate-500">
+                                                        @if ($reservation->lemari_asal_id === null)
+                                                          Tidak di dalam lemari
+                                                        @else
+                                                          Lemari:
+                                                          {{ $reservation->lemariAsal?->nama_lemari ?? 'Data lemari tidak tersedia' }}
+                                                        @endif
+                                                        @if ($reservation->reservationToolboxId() !== null || $reservationLocation?->toolbox_id !== null)
+                                                          · Toolbox:
+                                                          {{ $reservationLocation?->toolbox?->nama_toolbox ?? 'Data toolbox tidak tersedia' }}
+                                                        @endif
+                                                      </span>
                                                     </p>
                                                     <span
                                                       class="shrink-0 rounded-full bg-emerald-100 px-2.5 py-1 font-bold text-emerald-800">×{{ number_format($reservation->jumlah, 0, ',', '.') }}</span>
@@ -454,13 +596,26 @@
                                                 @forelse ($detail->logMutasiBarangs as $reservation)
                                                   <div
                                                     class="mt-2 flex items-center justify-between gap-3 rounded-lg border border-slate-100 bg-white px-3 py-2.5 text-xs">
+                                                    @php
+                                                      $reservationLocation = $reservationLocations->get(
+                                                          $reservation->log_mutasi_barang_id,
+                                                      );
+                                                    @endphp
                                                     <p class="min-w-0 font-semibold text-slate-800">
-                                                      {{ $reservation->ruangan?->nama_ruangan ?? 'Lokasi tidak tersedia' }}
-                                                      @if ($reservation->lemariAsal)
-                                                        · {{ $reservation->lemariAsal->nama_lemari }}
-                                                      @elseif ($reservation->reservationToolboxId())
-                                                        · Toolbox {{ $reservation->reservationToolboxId() }}
-                                                      @endif
+                                                      <span
+                                                        class="block">{{ $reservation->ruangan?->nama_ruangan ?? 'Lokasi tidak tersedia' }}</span>
+                                                      <span class="mt-1 block font-medium text-slate-500">
+                                                        @if ($reservation->lemari_asal_id === null)
+                                                          Tidak di dalam lemari
+                                                        @else
+                                                          Lemari:
+                                                          {{ $reservation->lemariAsal?->nama_lemari ?? 'Data lemari tidak tersedia' }}
+                                                        @endif
+                                                        @if ($reservation->reservationToolboxId() !== null || $reservationLocation?->toolbox_id !== null)
+                                                          · Toolbox:
+                                                          {{ $reservationLocation?->toolbox?->nama_toolbox ?? 'Data toolbox tidak tersedia' }}
+                                                        @endif
+                                                      </span>
                                                     </p>
                                                     <span
                                                       class="shrink-0 rounded-full bg-emerald-100 px-2.5 py-1 font-bold text-emerald-800">×{{ number_format($reservation->jumlah, 0, ',', '.') }}</span>
@@ -548,15 +703,15 @@
                                   Pengembalian</button>
                                 <template x-teleport="body">
                                   <div x-cloak x-show="returnOpen" x-transition.opacity
-                                    class="fixed inset-0 z-[90] flex items-center justify-center overflow-y-auto bg-slate-950/55 p-4"
+                                    class="fixed inset-0 z-[90] flex items-center justify-center overflow-hidden overscroll-contain bg-slate-950/55 p-4"
                                     role="presentation" @click.self="returnOpen = false"
                                     @keydown.escape.window="returnOpen = false">
                                     <section x-show="returnOpen" x-transition.opacity
-                                      class="my-auto max-h-[calc(100dvh-2rem)] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white shadow-2xl"
+                                      class="my-auto flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
                                       role="dialog" aria-modal="true"
                                       aria-labelledby="return-title-{{ $loan->peminjaman_id }}">
                                       <header
-                                        class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+                                        class="flex shrink-0 items-center justify-between border-b border-slate-200 px-5 py-4">
                                         <div>
                                           <h2 id="return-title-{{ $loan->peminjaman_id }}"
                                             class="font-bold text-slate-900">Proses Pengembalian</h2>
@@ -570,57 +725,85 @@
                                         </button>
                                       </header>
                                       <form method="POST" action="{{ route('admin.peminjaman.return', $loan) }}"
-                                        class="p-5" @submit.prevent="submitLoanAction($event)">
+                                        class="flex min-h-0 flex-1 flex-col" novalidate data-return-form
+                                        @submit.prevent="submitLoanAction($event)">
                                         @csrf
                                         <input type="hidden" name="tab" value="{{ $activeTab }}">
-                                        <p class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
-                                          Seluruh sisa barang pada pengajuan ini wajib dikembalikan sekaligus.
-                                        </p>
-                                        <div class="space-y-3">
+                                        <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
+                                          <div class="space-y-3">
                                           @foreach ($loan->detailPeminjamans as $detail)
                                             @php
                                               $remainingQuantity = $detail->jumlah_pinjam - $detail->jumlah_kembali;
+                                              $returnConditions = [
+                                                  'baik' => 'Baik',
+                                                  'rusak_ringan' => 'Rusak ringan',
+                                                  'rusak_berat' => 'Rusak berat',
+                                                  'hilang' => 'Hilang',
+                                              ];
                                             @endphp
-                                            <div
-                                              class="grid gap-3 border-b border-slate-100 pb-4 text-xs sm:grid-cols-[minmax(0,1fr)_7rem_10rem] sm:items-end">
-                                              <div class="min-w-0">
-                                                <p class="font-semibold text-slate-800">
-                                                  {{ $detail->barang?->nama_barang ?? 'Barang tidak tersedia' }}</p>
-                                                <p class="mt-1 text-[11px] text-slate-500">Sisa {{ $remainingQuantity }}
-                                                  dari {{ $detail->jumlah_pinjam }} barang</p>
+                                            <div x-data="returnConditionRows({ detailId: @js($detail->detail_peminjaman_id), requiredQuantity: {{ $remainingQuantity }} })"
+                                              data-return-detail="{{ $detail->detail_peminjaman_id }}"
+                                              data-item-name="{{ $detail->barang?->nama_barang ?? 'Barang tidak tersedia' }}"
+                                              data-required-quantity="{{ $remainingQuantity }}"
+                                              class="space-y-3 border-b border-slate-100 pb-4 text-xs">
+                                              <div class="flex min-w-0 items-center justify-between gap-3">
+                                                  <p class="min-w-0 break-words font-semibold text-slate-800">
+                                                  {{ $detail->barang?->nama_barang ?? 'Barang tidak tersedia' }}<span
+                                                    x-cloak x-show="requiredQuantity > 0"
+                                                    class="ml-1 text-rose-600"><span
+                                                      aria-hidden="true">*</span><span class="sr-only"> (wajib
+                                                      diisi)</span></span>
+                                                </p>
+                                                <span aria-label="Jumlah dipinjam {{ $detail->jumlah_pinjam }} unit"
+                                                  class="inline-flex shrink-0 items-center rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800">
+                                                  {{ $detail->jumlah_pinjam }}x
+                                                </span>
                                               </div>
-                                              <div>
-                                                <span class="block font-semibold text-slate-600">Jumlah kembali</span>
-                                                <p
-                                                  class="mt-1.5 rounded-lg bg-slate-50 px-2.5 py-2 text-xs font-bold text-slate-800">
-                                                  {{ $remainingQuantity }}</p>
-                                                <input type="hidden"
-                                                  name="quantities[{{ $detail->detail_peminjaman_id }}]"
-                                                  value="{{ $remainingQuantity }}">
+                                              <div class="space-y-2.5">
+                                                <template x-for="(row, index) in rows" :key="row.id">
+                                                  <div data-return-row
+                                                    class="grid grid-cols-2 items-end gap-3">
+                                                    <label class="block font-semibold text-slate-600">
+                                                      Jumlah kembali
+                                                      <input type="number" min="1" step="1"
+                                                        inputmode="numeric" :max="maxQuantityFor(row.id)"
+                                                        :id="inputId(index, 'quantity')"
+                                                        :name="inputName(index, 'quantity')" data-return-quantity
+                                                        x-model.number="row.quantity"
+                                                        @input="$nextTick(() => updateRows(row.id, 'quantity'))"
+                                                        class="mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-normal text-slate-800 focus:border-[#00a88f] focus:outline-none focus:ring-2 focus:ring-[#00a88f]/20">
+                                                    </label>
+                                                    <label class="block font-semibold text-slate-600">
+                                                      Kondisi
+                                                      <select :id="inputId(index, 'condition')"
+                                                        :name="inputName(index, 'condition')" data-return-condition
+                                                        x-model="row.condition"
+                                                        @change="$nextTick(() => updateRows(row.id, 'condition'))"
+                                                        class="mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-800 focus:border-[#00a88f] focus:outline-none focus:ring-2 focus:ring-[#00a88f]/20">
+                                                        <option value="">Pilih kondisi</option>
+                                                        @foreach ($returnConditions as $condition => $conditionLabel)
+                                                          <option value="{{ $condition }}">{{ $conditionLabel }}
+                                                          </option>
+                                                        @endforeach
+                                                      </select>
+                                                    </label>
+                                                  </div>
+                                                </template>
                                               </div>
-                                              <label class="block font-semibold text-slate-600">
-                                                Kondisi
-                                                <select name="conditions[{{ $detail->detail_peminjaman_id }}]" required
-                                                  class="mt-1.5 block w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-normal text-slate-800 focus:border-[#00a88f] focus:outline-none focus:ring-2 focus:ring-[#00a88f]/20">
-                                                  <option value="baik">Baik</option>
-                                                  <option value="rusak_ringan">Rusak ringan</option>
-                                                  <option value="rusak_berat">Rusak berat</option>
-                                                  <option value="hilang">Hilang</option>
-                                                </select>
-                                              </label>
                                             </div>
                                           @endforeach
+                                          </div>
+                                          <label class="mt-4 block text-xs font-semibold text-slate-700">
+                                            Catatan pengembalian
+                                            <textarea name="note" maxlength="255" rows="2"
+                                              class="mt-1.5 block w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal focus:border-[#00a88f] focus:outline-none focus:ring-2 focus:ring-[#00a88f]/20"></textarea>
+                                          </label>
                                         </div>
-                                        <label class="mt-4 block text-xs font-semibold text-slate-700">
-                                          Catatan pengembalian
-                                          <textarea name="note" maxlength="255" rows="2"
-                                            class="mt-1.5 block w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal focus:border-[#00a88f] focus:outline-none focus:ring-2 focus:ring-[#00a88f]/20"></textarea>
-                                        </label>
-                                        <footer class="mt-5 flex justify-end gap-2">
+                                        <footer class="flex shrink-0 justify-end gap-2 border-t border-slate-100 bg-white px-5 py-4">
                                           <button type="button" @click="returnOpen = false"
                                             class="rounded-lg border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">Batal</button>
                                           <button type="submit"
-                                            class="inline-flex items-center gap-1.5 rounded-lg bg-[#00d69f] px-4 py-2 text-xs font-bold text-[#003f38] transition hover:bg-[#36e9b3] disabled:cursor-wait disabled:opacity-70">
+                                            class="admin-primary-action inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-bold transition disabled:cursor-wait disabled:opacity-70">
                                             <iconify-icon data-loan-action-spinner icon="mdi:loading"
                                               class="hidden animate-spin text-lg" aria-hidden="true"></iconify-icon>
                                             <iconify-icon data-loan-action-icon icon="mdi:check-circle-outline"
@@ -678,46 +861,77 @@
           class="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
         </p>
 
-        <section id="loan-report" class="mt-7 rounded-xl border border-[#b8d4cd] bg-white p-4 shadow-sm sm:p-5"
-          aria-labelledby="loan-report-title">
-          <header class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 id="loan-report-title" class="text-base font-bold text-[#064e3b]">Laporan Peminjaman per Periode
-              </h2>
-              <p class="loan-report-print-year hidden">Periode laporan: {{ $year }}</p>
-            </div>
-            <form method="GET" action="{{ route('admin.peminjaman') }}" class="flex items-center gap-3">
-              <input type="hidden" name="tab" value="{{ $activeTab }}">
-              <label for="loan-report-year" class="sr-only">Pilih tahun laporan</label>
-              <div class="relative">
-                <select id="loan-report-year" name="year" onchange="this.form.submit()"
-                  class="w-20 appearance-none [-webkit-appearance:none] bg-none rounded-lg border border-[#8cbeb3] bg-white px-2 py-1.5 pr-7 text-xs font-semibold text-slate-700 transition hover:border-[#008b7a] focus:border-[#008b7a] focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#008b7a]"
-                  @disabled($reportYears === [])>
-                  @foreach ($reportYears as $reportYear)
-                    <option value="{{ $reportYear }}" @selected($year === $reportYear)>{{ $reportYear }}</option>
-                  @endforeach
-                </select>
-                <svg class="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-600"
-                  viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                  <path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
-                    stroke-linejoin="round"></path>
-                </svg>
-              </div>
-            </form>
-          </header>
+        <section id="loan-report" class="mt-7" aria-labelledby="loan-report-title"
+          :aria-busy="loanReportLoading.toString()">
+          <div x-ref="loanReportContent" :class="loanReportLoading ? 'opacity-60' : ''">
+            @fragment('loan-report')
+              <div data-loan-report-fragment>
+                <h2 id="loan-report-title" class="mb-2 text-base font-bold text-[#064e3b]">Laporan Peminjaman per
+                  Periode</h2>
+                <div class="rounded-xl border border-[#b8d4cd] bg-white p-4 shadow-sm sm:p-5">
+                  <header class="flex flex-wrap items-center justify-between gap-3">
+                    <p class="text-xs text-slate-500">Pilih periode lalu ekspor</p>
+                    <p class="loan-report-print-year hidden">Periode laporan:
+                      {{ now()->setDate($year, $month, 1)->translatedFormat('F Y') }}</p>
+                    <form method="GET" action="{{ route('admin.peminjaman') }}"
+                      class="flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+                      <input type="hidden" name="tab" value="{{ $activeTab }}">
+                      <label for="loan-report-year" class="sr-only">Pilih tahun laporan</label>
+                      <div class="relative">
+                        <select id="loan-report-year" name="year" @change="loadLoanReport($event)"
+                          class="w-28 appearance-none [-webkit-appearance:none] bg-none rounded-lg border border-[#8cbeb3] bg-white px-2 py-1.5 pr-7 text-xs font-semibold text-slate-700 transition hover:border-[#008b7a] focus:border-[#008b7a] focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#008b7a]"
+                          @disabled($reportYears === [])>
+                          @foreach ($reportYears as $reportYear)
+                            <option value="{{ $reportYear }}" @selected($year === $reportYear)>{{ $reportYear }}
+                            </option>
+                          @endforeach
+                        </select>
+                        <svg
+                          class="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-600"
+                          viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                          <path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                            stroke-linejoin="round"></path>
+                        </svg>
+                      </div>
+                      <label for="loan-report-month" class="sr-only">Pilih bulan laporan</label>
+                      <div class="relative">
+                        <select id="loan-report-month" name="month" @change="loadLoanReport($event)"
+                          class="w-28 appearance-none [-webkit-appearance:none] bg-none rounded-lg border border-[#8cbeb3] bg-white px-2 py-1.5 pr-7 text-xs font-semibold text-slate-700 transition hover:border-[#008b7a] focus:border-[#008b7a] focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#008b7a]">
+                          @foreach (range(1, 12) as $reportMonth)
+                            <option value="{{ $reportMonth }}" @selected($month === $reportMonth)>
+                              {{ now()->setDate($year, $reportMonth, 1)->translatedFormat('F') }}
+                            </option>
+                          @endforeach
+                        </select>
+                        <svg
+                          class="pointer-events-none absolute right-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-600"
+                          viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                          <path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"
+                            stroke-linejoin="round"></path>
+                        </svg>
+                      </div>
+                    </form>
+                  </header>
 
-          <x-admin.grafik :monthly-loans="$monthlyLoans" :year="$year" id="loan-report-chart"
-            chart-id="admin-loan-report-chart"
-            class="mt-5 rounded-xl border border-[#d9ebe5] bg-[#f7fcfa] px-2 py-4 sm:px-4" />
-          <footer class="mt-4 flex flex-wrap items-center gap-2">
-            <a href="{{ route('admin.peminjaman.export', ['year' => $year]) }}"
-              class="rounded-lg border border-[#00a88f] px-3 py-2 text-xs font-semibold text-[#007f70] transition hover:bg-[#e6f8f3]">Export
-              Excel</a>
-            <a href="{{ route('admin.peminjaman.print', ['year' => $year, 'tab' => $activeTab]) }}"
-              class="rounded-lg border border-[#00a88f] px-3 py-2 text-xs font-semibold text-[#007f70] transition hover:bg-[#e6f8f3]">
-              Export PDF
-            </a>
-          </footer>
+                  <x-admin.grafik :weekly-loans="$weeklyLoans" :period-label="now()->setDate($year, $month, 1)->translatedFormat('F Y')" id="loan-report-chart"
+                    chart-id="admin-loan-report-chart"
+                    class="mt-4 rounded-xl border border-[#d9ebe5] bg-[#f7fcfa] px-2 py-4 sm:px-4" />
+                  <footer class="mt-4 flex flex-wrap items-center gap-2">
+                    <a href="{{ route('admin.peminjaman.export', ['year' => $year, 'month' => $month]) }}"
+                      class="rounded-lg border border-[#00a88f] px-3 py-2 text-xs font-semibold text-[#007f70] transition hover:bg-[#e6f8f3]">Export
+                      Excel</a>
+                    <a href="{{ route('admin.peminjaman.print', ['year' => $year, 'month' => $month, 'tab' => $activeTab]) }}"
+                      class="rounded-lg border border-[#00a88f] px-3 py-2 text-xs font-semibold text-[#007f70] transition hover:bg-[#e6f8f3]">
+                      Export PDF
+                    </a>
+                  </footer>
+                </div>
+              </div>
+            @endfragment
+          </div>
+          <p x-cloak x-show="loanReportError" x-text="loanReportError"
+            class="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
+          </p>
         </section>
       </div>
 
@@ -751,42 +965,15 @@
                   <p class="text-xs text-white/80"
                     x-text="scannerMessage || 'Kamera akan aktif setelah izin diberikan.'"></p>
                 </div>
-                <svg x-cloak x-show="qrFrame" class="pointer-events-none absolute inset-0 h-full w-full"
-                  :viewBox="`0 0 ${qrFrame?.width ?? 1} ${qrFrame?.height ?? 1}`" aria-hidden="true">
-                  <polygon :points="qrFrame?.points" fill="rgba(16, 185, 129, 0.12)" stroke="#6ee7b7"
-                    stroke-width="8" stroke-linejoin="round" stroke-dasharray="24 12">
-                    <animate attributeName="stroke-dashoffset" from="0" to="-36" dur="0.8s"
-                      repeatCount="indefinite"></animate>
-                  </polygon>
-                </svg>
               </div>
               <p x-show="isScanning"
                 class="rounded-lg bg-white px-4 py-2 text-center text-sm font-bold text-rose-600 shadow-sm">Arahkan
                 Kamera Ke Kode QR</p>
               <p x-show="scannerMessage" x-text="scannerMessage"
-                :class="scannerMessage === 'Masukkan kode dari QR peminjaman.' ?
-                    'rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 font-bold text-rose-700' : 'text-slate-700'"
-                class="text-sm" role="status"></p>
+                  class="text-sm text-slate-700" role="status"></p>
               <button x-show="cameraSupported && !isScanning && !isSubmitting" type="button" @click="startCamera()"
                 class="w-full rounded-lg border border-[#00a88f] px-4 py-2.5 text-sm font-semibold text-[#007f70] hover:bg-[#e6f8f3]">Aktifkan
                 kamera</button>
-              <form @submit.prevent="submitCode()" class="border-t border-slate-100 pt-4">
-                <label for="manual-loan-code" class="block text-xs font-semibold text-slate-700">Masukkan kode QR
-                  secara manual</label>
-                <div class="mt-2 flex gap-2">
-                  <input id="manual-loan-code" x-model="manualCode" type="text" maxlength="30"
-                    autocomplete="off" spellcheck="false"
-                    class="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm uppercase tracking-wide focus:border-[#00a88f] focus:outline-none focus:ring-2 focus:ring-[#00a88f]/20"
-                    placeholder="PJM-YYYYMMDD-0001">
-                  <button type="submit" :disabled="isSubmitting" :aria-busy="isSubmitting.toString()"
-                    class="admin-submit-button inline-flex min-w-24 items-center justify-center rounded-lg bg-[#00d69f] px-4 py-2 text-xs font-bold text-[#003f38] hover:bg-[#36e9b3]">
-                    <iconify-icon x-show="isSubmitting" icon="mdi:loading" class="animate-spin text-lg"
-                      aria-hidden="true"></iconify-icon>
-                    <span x-show="!isSubmitting">Konfirmasi</span>
-                    <span x-show="isSubmitting" class="sr-only">Sedang memproses...</span>
-                  </button>
-                </div>
-              </form>
             </div>
           </section>
         </div>

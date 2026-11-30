@@ -9,12 +9,12 @@
       'admin.dashboard' => ['title' => 'Dashboard', 'description' => 'Selamat datang di InvenTrack.'],
       'admin.barang' => ['title' => 'Data Barang', 'description' => 'Kelola data barang, mutasi, dan pemakaian.'],
       'admin.toolbox.index' => [
-          'title' => 'Data Wadah',
-          'description' => 'Kelola wadah penyimpanan dan penempatan stok barang.',
+          'title' => 'Data Toolbox',
+          'description' => 'Kelola toolbox penyimpanan dan penempatan stok barang.',
       ],
       'admin.kategori' => ['title' => 'Kategori Inventaris', 'description' => 'Kelola kategori barang inventaris.'],
       'admin.ruangan' => ['title' => 'Data Ruangan', 'description' => 'Kelola data ruangan inventaris.'],
-      'admin.rak' => ['title' => 'Rak Penyimpanan', 'description' => 'Kelola lokasi rak penyimpanan barang.'],
+      'admin.rak' => ['title' => 'Lemari Penyimpanan', 'description' => 'Kelola lemari penyimpanan barang.'],
       'admin.peminjaman' => [
           'title' => 'Data Peminjaman',
           'description' => 'Kelola peminjaman dan riwayat penggunaan barang.',
@@ -24,10 +24,6 @@
           'description' => 'Kelola akun, peran, dan status akses pengguna.',
       ],
       'admin.log_import' => ['title' => 'Log Import', 'description' => 'Lihat riwayat import data inventaris.'],
-      'admin.log_mutasi' => [
-          'title' => 'Log Mutasi',
-          'description' => 'Pantau riwayat barang masuk, peminjaman, pengembalian, dan perubahan stok.',
-      ],
   ];
   $routeHeader = $routeHeaders[request()->route()?->getName()] ?? ['title' => 'Dashboard', 'description' => ''];
   $title = $title === 'Dashboard' ? $routeHeader['title'] : $title;
@@ -43,10 +39,10 @@
       'admin' => auth()->user()?->role === 'laboran' ? 'Laboran' : 'Admin',
       'dashboard' => 'Dashboard',
       'barang' => 'Data Barang',
-      'wadah' => 'Data Wadah',
+      'toolbox' => 'Data Toolbox',
       'kategori' => 'Kategori',
       'ruangan' => 'Data Ruangan',
-      'rak' => 'Rak Penyimpanan',
+      'rak' => 'Lemari Penyimpanan',
       'peminjaman' => 'Peminjaman',
       'akun' => 'Akun',
       'log-import' => 'Log Import',
@@ -110,7 +106,7 @@
             <p class="truncate text-sm font-semibold text-slate-900">{{ $profileName }}</p>
             <p class="mt-0.5 text-xs capitalize text-slate-500">{{ auth()->user()?->role }}</p>
           </div>
-          <form action="{{ route('logout') }}" method="POST">
+          <form action="{{ route('logout') }}" method="POST" data-logout-form>
             @csrf
             <button type="submit" role="menuitem"
               class="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm text-rose-600 transition hover:bg-rose-50">

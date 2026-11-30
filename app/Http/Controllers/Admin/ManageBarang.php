@@ -42,6 +42,16 @@ use ZipArchive;
 
 class ManageBarang extends Controller
 {
+    private const MUTATION_LABELS = [
+        'masuk' => 'Barang Masuk',
+        'dipinjam' => 'Dipinjam',
+        'dikembalikan' => 'Dikembalikan',
+        'dipakai' => 'Dipakai di Ruangan',
+        'ditarik' => 'Ditarik dari Ruangan',
+        'dipindahkan' => 'Dipindahkan',
+        'penyesuaian' => 'Penyesuaian',
+    ];
+
     private const MAX_IMPORT_ROWS = 1000;
 
     private const MAX_IMPORT_COLUMNS = 32;
@@ -62,18 +72,18 @@ class ManageBarang extends Controller
         'kode_ruangan' => ['kode_ruangan'],
         'ruangan' => ['ruangan', 'nama_ruangan'],
         'keterangan_ruangan' => ['keterangan_ruangan'],
-        'kode_lemari' => ['kode_lemari'],
         'lemari' => ['lemari', 'nama_lemari'],
         'keterangan_lemari' => ['keterangan_lemari'],
+        'toolbox' => ['toolbox', 'wadah', 'nama_toolbox'],
+        'keterangan_toolbox' => ['keterangan_toolbox', 'keterangan_wadah'],
         'nomor_barang' => ['no', 'nomor', 'nomor_barang'],
-        'kode_barang' => ['kode_barang', 'kode'],
         'nama_barang' => ['nama_barang', 'nama'],
         'satuan' => ['satuan'],
         'stok_total' => ['stok_total', 'jumlah_total', 'jumlah_total_lokasi', 'jumlah'],
         'stok_tersedia' => ['stok_tersedia', 'jumlah_tersedia', 'jumlah_tersedia_lokasi'],
         'kondisi' => ['kondisi'],
         'kelayakan' => ['kelayakan'],
-        'spesifikasi' => ['spesifikasi'],
+        'spesifikasi' => ['spesifikasi', 'spesifikasi_barang'],
         'image' => ['image', 'gambar', 'gambar_barang', 'image_barang', 'foto', 'file_gambar', 'nama_file_gambar'],
     ];
 
@@ -90,7 +100,7 @@ class ManageBarang extends Controller
             'ruangan_id' => [
                 'nullable',
                 'string',
-                Rule::exists('ruangan', 'ruangan_id')->where(fn ($query) => $query->whereNull('deleted_at')),
+                Rule::exists('ruangan', 'ruangan_id'),
             ],
             'lemari_id' => [
                 'nullable',
@@ -102,6 +112,8 @@ class ManageBarang extends Controller
             'panel' => ['nullable', Rule::in(['history', 'usage'])],
             'mutation_page' => ['nullable', 'integer', 'min:1'],
             'usage_page' => ['nullable', 'integer', 'min:1'],
+            'mutation_search' => ['nullable', 'string', 'max:100'],
+            'mutation_tipe' => ['nullable', Rule::in(array_keys(self::MUTATION_LABELS))],
         ]);
         // ASVS 2.2.1: Validate the optional selection without redirecting on stale or malformed IDs.
         if (
@@ -112,10 +124,10 @@ class ManageBarang extends Controller
             $filters['barang_id'] = $requestedBarangId;
         }
 
-        $canManageInventory = $request->user()?->canManageInventory() ?? false;
+        $canRecordUsage = $request->user()?->canRecordUsage() ?? false;
         $canManageAllAccounts = $request->user()?->canManageAllAccounts() ?? false;
 
-        if ($canManageInventory && ! $canManageAllAccounts) {
+        if ($canRecordUsage && ! $canManageAllAccounts) {
             $filters['panel'] = 'usage';
         }
 
@@ -215,7 +227,7 @@ class ManageBarang extends Controller
         $usageLocations = collect();
         $usageBarangs = collect();
 
-        if ($canManageInventory) {
+        if ($canRecordUsage) {
             $usageBarangs = $barangs->getCollection();
             $selectedBarang = $usageBarangs->firstWhere('barang_id', $filters['barang_id'] ?? null)
                 ?? $usageBarangs->first();
@@ -228,7 +240,7 @@ class ManageBarang extends Controller
                             ->orWhere(function (Builder $query): void {
                                 $query->where('role', 'laboran')
                                     ->whereHas('privileges', fn (Builder $query) => $query
-                                        ->where('hak_akses', 'manajemen'));
+                                        ->where('hak_akses', 'meminjamkan'));
                             });
                     })
                     ->orderBy('first_name')
@@ -236,14 +248,56 @@ class ManageBarang extends Controller
                     ->get(['akun_id', 'first_name', 'last_name', 'username', 'role']);
 
                 if ($canManageAllAccounts) {
-                    $mutationLogs = $selectedBarang->logMutasiBarangs()
-                        ->with(['ruangan', 'lemariAsal', 'lemariTujuan', 'akun', 'olehAkun', 'barangDipakai.ruangan'])
+                    $mutationSearch = trim($filters['mutation_search'] ?? '');
+                    $mutationLogs = LogMutasiBarang::query()
+                        ->with([
+                            'barang',
+                            'ruangan',
+                            'lemariAsal.ruangan',
+                            'lemariTujuan.ruangan',
+                            'akun',
+                            'olehAkun',
+                            'detailPeminjaman.peminjaman',
+                            'barangDipakai.ruangan',
+                        ])
+                        ->when($filters['mutation_tipe'] ?? null, fn (Builder $query, string $type) => $query->where('tipe', $type))
+                        ->when($mutationSearch !== '', function (Builder $query) use ($mutationSearch): void {
+                            $query->where(function (Builder $query) use ($mutationSearch): void {
+                                $query->where('keterangan', 'like', '%'.$mutationSearch.'%')
+                                    ->orWhere('tipe', 'like', '%'.$mutationSearch.'%')
+                                    ->orWhereHas('barang', function (Builder $barang) use ($mutationSearch): void {
+                                        $barang->where('kode_barang', 'like', '%'.$mutationSearch.'%')
+                                            ->orWhere('nama_barang', 'like', '%'.$mutationSearch.'%');
+                                    })
+                                    ->orWhereHas('ruangan', function (Builder $ruangan) use ($mutationSearch): void {
+                                        $ruangan->where('kode_ruangan', 'like', '%'.$mutationSearch.'%')
+                                            ->orWhere('nama_ruangan', 'like', '%'.$mutationSearch.'%');
+                                    })
+                                    ->orWhereHas('lemariAsal', function (Builder $lemari) use ($mutationSearch): void {
+                                        $lemari->where('kode_lemari', 'like', '%'.$mutationSearch.'%')
+                                            ->orWhere('nama_lemari', 'like', '%'.$mutationSearch.'%');
+                                    })
+                                    ->orWhereHas('lemariTujuan', function (Builder $lemari) use ($mutationSearch): void {
+                                        $lemari->where('kode_lemari', 'like', '%'.$mutationSearch.'%')
+                                            ->orWhere('nama_lemari', 'like', '%'.$mutationSearch.'%');
+                                    })
+                                    ->orWhereHas('akun', function (Builder $akun) use ($mutationSearch): void {
+                                        $akun->where('username', 'like', '%'.$mutationSearch.'%')
+                                            ->orWhere('first_name', 'like', '%'.$mutationSearch.'%')
+                                            ->orWhere('last_name', 'like', '%'.$mutationSearch.'%');
+                                    })
+                                    ->orWhereHas('olehAkun', function (Builder $akun) use ($mutationSearch): void {
+                                        $akun->where('username', 'like', '%'.$mutationSearch.'%')
+                                            ->orWhere('first_name', 'like', '%'.$mutationSearch.'%')
+                                            ->orWhere('last_name', 'like', '%'.$mutationSearch.'%');
+                                    });
+                            });
+                        })
                         ->orderByDesc('created_at')
                         ->orderByDesc('log_mutasi_barang_id')
-                        ->paginate(5, ['*'], 'mutation_page')
+                        ->paginate(10, ['*'], 'mutation_page')
                         ->appends($request->except('mutation_page'))
                         ->appends([
-                            'barang_id' => $selectedBarang->barang_id,
                             'panel' => 'history',
                         ]);
                 }
@@ -257,13 +311,14 @@ class ManageBarang extends Controller
                     ->paginate(10, ['*'], 'usage_page')
                     ->appends($request->except(['fragment', 'mutation_page', 'usage_page']))
                     ->appends([
-                        'barang_id' => $selectedBarang->barang_id,
                         'panel' => 'usage',
                     ]);
                 $usageLocations = $ruangans;
             }
 
         }
+
+        $mutationLabels = self::MUTATION_LABELS;
 
         /** @var View $renderedView */
         $renderedView = view('pages.admin.barang', compact(
@@ -272,6 +327,7 @@ class ManageBarang extends Controller
             'filters',
             'kategoris',
             'lemaris',
+            'mutationLabels',
             'mutationLogs',
             'ruangans',
             'selectedBarang',
@@ -300,7 +356,7 @@ class ManageBarang extends Controller
             'ruangan_id' => [
                 'required',
                 'uuid',
-                Rule::exists('ruangan', 'ruangan_id')->whereNull('deleted_at'),
+                Rule::exists('ruangan', 'ruangan_id'),
             ],
             'akun_id' => [
                 // ASVS 8.3.1: Do not rely on the client to restrict eligible usage accounts.
@@ -317,7 +373,7 @@ class ManageBarang extends Controller
                                             $query->selectRaw('1')
                                                 ->from('privilege')
                                                 ->whereColumn('privilege.akun_id', 'akun.akun_id')
-                                                ->where('privilege.hak_akses', 'manajemen');
+                                                ->where('privilege.hak_akses', 'meminjamkan');
                                         });
                                 });
                         });
@@ -346,7 +402,7 @@ class ManageBarang extends Controller
                         ->orWhere(function (Builder $query): void {
                             $query->where('role', 'laboran')
                                 ->whereHas('privileges', fn (Builder $query) => $query
-                                    ->where('hak_akses', 'manajemen'));
+                                    ->where('hak_akses', 'meminjamkan'));
                         });
                 })
                 ->lockForUpdate()
@@ -354,13 +410,12 @@ class ManageBarang extends Controller
 
             if (! $usageAccount instanceof User) {
                 throw ValidationException::withMessages([
-                    'akun_id' => 'Akun yang memakai barang harus admin aktif atau laboran aktif dengan hak manajemen.',
+                    'akun_id' => 'Akun yang memakai barang harus admin aktif atau laboran aktif dengan hak meminjamkan.',
                 ]);
             }
 
             $usageRoom = Ruangan::query()
                 ->whereKey($attributes['ruangan_id'])
-                ->whereNull('deleted_at')
                 ->lockForUpdate()
                 ->first();
 
@@ -764,41 +819,85 @@ class ManageBarang extends Controller
             return;
         }
 
-        $rows = $sheets[0] ?? [];
-        if ($rows === []) {
+        $hasWorksheetRows = array_filter(
+            $sheets,
+            static fn (mixed $sheetRows): bool => is_array($sheetRows) && $sheetRows !== [],
+        ) !== [];
+        if (! $hasWorksheetRows) {
             $this->completeImport($log, $fileName, 0, 0, 0, [], 'File tidak memiliki data untuk diimpor.');
 
             return;
         }
 
-        // 1. Deteksi otomatis baris header Excel
+        // 1. Find the first non-empty worksheet with a complete barang header.
+        $rows = [];
         $mapping = null;
         $bestMissingColumns = [];
         $bestHeaderScore = -1;
+        $bestSheetNumber = null;
         $headerRowIndex = -1;
-        for ($index = 0; $index < min(50, count($rows)); $index++) {
-            $candidateMapping = $this->detectImportColumns($rows[$index]);
-            if ($candidateMapping === null || $candidateMapping === []) {
+        $sourceSheetNumber = null;
+        $emptyMatchingSheet = null;
+        foreach ($sheets as $sheetIndex => $sheetRows) {
+            if (! is_array($sheetRows) || $sheetRows === []) {
                 continue;
             }
 
-            $missingColumns = $this->missingImportColumns($candidateMapping);
-            if ($missingColumns === []) {
-                $mapping = $candidateMapping;
-                $headerRowIndex = $index;
-                break;
-            }
+            for ($index = 0; $index < min(50, count($sheetRows)); $index++) {
+                $candidateMapping = $this->detectImportColumns($sheetRows[$index]);
+                if ($candidateMapping === null || $candidateMapping === []) {
+                    continue;
+                }
 
-            if (count($candidateMapping) > $bestHeaderScore) {
-                $bestHeaderScore = count($candidateMapping);
-                $bestMissingColumns = $missingColumns;
+                $missingColumns = $this->missingImportColumns($candidateMapping);
+                if ($missingColumns === []) {
+                    $candidateDataRows = array_slice($sheetRows, $index + 1);
+                    $candidateNonEmptyRows = array_filter(
+                        $candidateDataRows,
+                        fn (mixed $row): bool => is_array($row) && ! $this->isEmptyImportRow($row),
+                    );
+
+                    if ($candidateNonEmptyRows !== []) {
+                        $rows = $sheetRows;
+                        $mapping = $candidateMapping;
+                        $headerRowIndex = $index;
+                        $sourceSheetNumber = $sheetIndex + 1;
+
+                        break 2;
+                    }
+
+                    $emptyMatchingSheet ??= [
+                        'rows' => $sheetRows,
+                        'mapping' => $candidateMapping,
+                        'header_row_index' => $index,
+                        'sheet_number' => $sheetIndex + 1,
+                    ];
+
+                    continue;
+                }
+
+                if (count($candidateMapping) > $bestHeaderScore) {
+                    $bestHeaderScore = count($candidateMapping);
+                    $bestMissingColumns = $missingColumns;
+                    $bestSheetNumber = $sheetIndex + 1;
+                }
             }
+        }
+
+        if ($mapping === null && $emptyMatchingSheet !== null) {
+            $rows = $emptyMatchingSheet['rows'];
+            $mapping = $emptyMatchingSheet['mapping'];
+            $headerRowIndex = $emptyMatchingSheet['header_row_index'];
+            $sourceSheetNumber = $emptyMatchingSheet['sheet_number'];
         }
 
         if ($mapping === null) {
             $missingColumns = $bestMissingColumns !== []
                 ? $bestMissingColumns
                 : $this->missingImportColumns([]);
+            $sheetContext = $bestSheetNumber !== null && $bestSheetNumber > 1
+                ? " pada sheet ke-{$bestSheetNumber}"
+                : '';
             $this->completeImport(
                 $log,
                 $fileName,
@@ -807,17 +906,30 @@ class ManageBarang extends Controller
                 0,
                 [],
                 'Kolom wajib belum tersedia: '.implode(', ', $missingColumns)
-                    .'. Untuk lemari baru, sertakan kolom Ruangan, Nama Lemari, dan Kode Lemari. '
-                    .'Lemari yang sudah terdaftar dapat dicocokkan dari Nama Lemari yang unik.',
+                    .$sheetContext
+                    .'. Kode Barang, Kode Lemari, dan Kode Toolbox dibuat otomatis; hanya Kode Ruangan yang diisi.',
             );
 
             return;
         }
 
         $dataRows = array_slice($rows, $headerRowIndex + 1);
-        $nonEmptyRows = array_filter($dataRows, fn (array $row): bool => ! $this->isEmptyImportRow($row));
+        $nonEmptyRows = array_filter(
+            $dataRows,
+            fn (mixed $row): bool => is_array($row) && ! $this->isEmptyImportRow($row),
+        );
         if ($nonEmptyRows === []) {
-            $this->completeImport($log, $fileName, 0, 0, 0, [], 'File tidak memiliki baris data untuk diimpor.');
+            $this->completeImport(
+                $log,
+                $fileName,
+                0,
+                0,
+                0,
+                [],
+                'File tidak memiliki baris data untuk diimpor.',
+                [],
+                $sourceSheetNumber,
+            );
 
             return;
         }
@@ -831,70 +943,11 @@ class ManageBarang extends Controller
                 count($nonEmptyRows),
                 [],
                 'File melebihi batas 1.000 baris data per impor.',
+                [],
+                $sourceSheetNumber,
             );
 
             return;
-        }
-
-        // ASVS 2.2.3: Preflight same-name rows to avoid partially importing conflicting item data.
-        $rowsByName = [];
-        $signaturesByName = [];
-        $codesByName = [];
-        foreach ($dataRows as $index => $row) {
-            if ($this->isEmptyImportRow($row)) {
-                continue;
-            }
-
-            $name = $this->importCell($row[$mapping['nama_barang']] ?? null);
-            if ($name === null) {
-                continue;
-            }
-
-            $normalizedName = Str::lower(trim($name));
-            $rawEligibility = isset($mapping['kelayakan'])
-                ? $this->importCell($row[$mapping['kelayakan']] ?? null)
-                : null;
-            $signature = $this->importGroupFingerprint([
-                'kategori' => $this->importCell($row[$mapping['kategori']] ?? null),
-                'nama_barang' => $name,
-                'satuan' => isset($mapping['satuan'])
-                    ? $this->importCell($row[$mapping['satuan']] ?? null)
-                    : null,
-                'kondisi' => $this->normalizeImportCondition(
-                    $this->importCell($row[$mapping['kondisi']] ?? null),
-                ),
-                'kelayakan' => $rawEligibility === null
-                    ? 'layak'
-                    : $this->normalizeImportEligibility($rawEligibility),
-                'spesifikasi' => isset($mapping['spesifikasi'])
-                    ? $this->importCell($row[$mapping['spesifikasi']] ?? null)
-                    : null,
-            ]);
-            $itemCode = isset($mapping['kode_barang'])
-                ? $this->importCell($row[$mapping['kode_barang']] ?? null)
-                : null;
-            if ($itemCode !== null && is_numeric($itemCode)) {
-                $itemCode = null;
-            }
-
-            $rowsByName[$normalizedName][] = $index;
-            $signaturesByName[$normalizedName][$signature] = true;
-            if ($itemCode !== null) {
-                $codesByName[$normalizedName][Str::upper(trim($itemCode))] = $itemCode;
-            }
-        }
-
-        $inconsistentNameRows = [];
-        $sourceCodesByName = [];
-        foreach ($rowsByName as $normalizedName => $rowIndexes) {
-            $sourceCodes = array_values($codesByName[$normalizedName] ?? []);
-            if (count($signaturesByName[$normalizedName]) > 1 || count($sourceCodes) > 1) {
-                foreach ($rowIndexes as $rowIndex) {
-                    $inconsistentNameRows[$rowIndex] = true;
-                }
-            } elseif ($sourceCodes !== []) {
-                $sourceCodesByName[$normalizedName] = $sourceCodes[0];
-            }
         }
 
         /** @var EloquentCollection<int, Kategori> $kategoriRecords */
@@ -902,7 +955,7 @@ class ManageBarang extends Controller
         $kategoriByName = $this->referenceIndex($kategoriRecords, 'nama_kategori');
 
         /** @var EloquentCollection<int, Ruangan> $ruanganRecords */
-        $ruanganRecords = Ruangan::withTrashed()->get([
+        $ruanganRecords = Ruangan::query()->get([
             'ruangan_id',
             'kode_ruangan',
             'nama_ruangan',
@@ -921,14 +974,8 @@ class ManageBarang extends Controller
             'keterangan',
             'deleted_at',
         ]);
-        $lemariByRoomAndName = [];
         $lemariByRoomAndCode = [];
         foreach ($lemariRecords as $lemari) {
-            $key = (string) $lemari->getAttribute('ruangan_id').'|'.Str::lower(trim((string) $lemari->getAttribute('nama_lemari')));
-            if (! array_key_exists($key, $lemariByRoomAndName)) {
-                $lemariByRoomAndName[$key] = $lemari;
-            }
-
             $codeKey = (string) $lemari->getAttribute('ruangan_id').'|'.Str::lower(trim((string) $lemari->getAttribute('kode_lemari')));
             if (! array_key_exists($codeKey, $lemariByRoomAndCode)) {
                 $lemariByRoomAndCode[$codeKey] = $lemari;
@@ -936,6 +983,15 @@ class ManageBarang extends Controller
         }
         $lemariByName = $this->referenceIndex($lemariRecords, 'nama_lemari');
         $ruanganById = $ruanganRecords->keyBy('ruangan_id');
+
+        /** @var EloquentCollection<int, Toolbox> $toolboxRecords */
+        $toolboxRecords = Toolbox::withTrashed()->get([
+            'toolbox_id',
+            'nama_toolbox',
+            'keterangan',
+            'deleted_at',
+        ]);
+        $toolboxByName = $this->referenceIndex($toolboxRecords, 'nama_toolbox');
 
         $usedCodes = array_fill_keys(
             Barang::withTrashed()
@@ -945,11 +1001,12 @@ class ManageBarang extends Controller
             true,
         );
         $importedItems = [];
-        $existingItems = Barang::query()
+        $existingBarangNames = [];
+        $existingItems = Barang::withTrashed()
             ->with([
                 'kategori' => fn ($query) => $query->withTrashed(),
                 'lokasiBarangs' => fn ($query) => $query->with([
-                    'ruangan' => fn ($query) => $query->withTrashed(),
+                    'ruangan',
                     'lemari' => fn ($query) => $query->withTrashed(),
                     'toolbox' => fn ($query) => $query->withTrashed(),
                 ]),
@@ -966,6 +1023,7 @@ class ManageBarang extends Controller
                 'spesifikasi',
             ]);
         foreach ($existingItems as $existingItem) {
+            $existingBarangNames[Str::lower(trim($existingItem->nama_barang))] = true;
             $existingData = [
                 'kategori' => $existingItem->kategori?->nama_kategori ?? '',
                 'nama_barang' => $existingItem->nama_barang,
@@ -1009,7 +1067,9 @@ class ManageBarang extends Controller
         $successRows = 0;
         $failedRows = 0;
         $rowErrors = [];
+        $successExcelRows = [];
         $importGroups = [];
+        $importGroupsByName = [];
 
         $imageReferences = [];
         if (isset($mapping['image'])) {
@@ -1039,6 +1099,8 @@ class ManageBarang extends Controller
                 0,
                 [],
                 'Gagal memproses gambar ZIP. Pastikan arsip valid dan berisi gambar JPG, PNG, atau WEBP yang sesuai batas ukuran.',
+                [],
+                $sourceSheetNumber,
             );
 
             return;
@@ -1052,17 +1114,15 @@ class ManageBarang extends Controller
 
                 $totalRows++;
                 $rowNumber = $headerRowIndex + $index + 2;
-                $rowErrorContext = ['row' => $rowNumber, 'data_row' => $totalRows];
-                if (isset($inconsistentNameRows[$index])) {
-                    $failedRows++;
-                    $rowErrors[] = $rowErrorContext + ['code' => 'inconsistent_group'];
-
-                    continue;
-                }
+                $rowErrorContext = [
+                    'row' => $rowNumber,
+                    'data_row' => $totalRows,
+                    'sheet_number' => $sourceSheetNumber,
+                ];
 
                 $mappedRow = [];
                 foreach ($mapping as $field => $columnIndex) {
-                    if (in_array($field, ['ruangan', 'lemari', 'kode_ruangan', 'kode_lemari'], true)) {
+                    if (in_array($field, ['ruangan', 'lemari', 'toolbox', 'kode_ruangan'], true)) {
                         $mappedRow[$field] = $this->importLocationCell($row[$columnIndex] ?? null);
                     } else {
                         $mappedRow[$field] = $this->importCell($row[$columnIndex] ?? null);
@@ -1073,7 +1133,7 @@ class ManageBarang extends Controller
                 $condition = $this->normalizeImportCondition($sourceCondition);
                 $eligibility = filled($mappedRow['kelayakan'] ?? null)
                     ? $this->normalizeImportEligibility((string) $mappedRow['kelayakan'])
-                    : 'layak';
+                    : ($this->normalizeImportEligibility($sourceCondition) ?? 'layak');
 
                 $roomName = $mappedRow['ruangan'] ?? null;
                 $roomCode = $mappedRow['kode_ruangan'] ?? null;
@@ -1081,6 +1141,8 @@ class ManageBarang extends Controller
                 $cabinetName = $mappedRow['lemari'] ?? null;
                 $cabinetCode = $mappedRow['kode_lemari'] ?? null;
                 $cabinetDescription = $mappedRow['keterangan_lemari'] ?? null;
+                $toolboxName = $mappedRow['toolbox'] ?? null;
+                $toolboxDescription = $mappedRow['keterangan_toolbox'] ?? null;
                 $existingCabinet = null;
                 if ($cabinetName !== null) {
                     $normalizedCabinetName = Str::lower(trim($cabinetName));
@@ -1097,55 +1159,20 @@ class ManageBarang extends Controller
                         }
                     }
 
-                    if ($existingCabinet === null && $roomName !== null) {
-                        $normalizedRoomName = Str::lower(trim($roomName));
-                        $existingRoom = $ruanganByName[$normalizedRoomName] ?? null;
-                        if (! $existingRoom instanceof Ruangan && $roomCode !== null) {
-                            $existingRoom = $ruanganByCode[Str::lower(trim($roomCode))] ?? null;
-                        }
-                        if ($existingRoom instanceof Ruangan) {
-                            $existingCabinet = $lemariByRoomAndName[
-                                $existingRoom->ruangan_id.'|'.$normalizedCabinetName
-                            ] ?? null;
-                        }
-                    }
-                }
-                $isNewCabinet = $cabinetName !== null && ! ($existingCabinet instanceof Lemari);
-                $sourceCode = $mappedRow['kode_barang'] ?? null;
-                if ($sourceCode !== null && is_numeric($sourceCode)) {
-                    $sourceCode = null;
                 }
                 $sourceGroupNumber = $mappedRow['nomor_barang'] ?? null;
                 $imageReference = filled($mappedRow['image'] ?? null)
                     ? Barang::normalizeImageReference($mappedRow['image'])
                     : null;
                 $groupName = $mappedRow['nama_barang'] ?? null;
-                $normalizedGroupName = filled($groupName) ? Str::lower(trim((string) $groupName)) : null;
-                $sourceCode ??= $normalizedGroupName === null ? null : ($sourceCodesByName[$normalizedGroupName] ?? null);
-                $groupKey = filled($groupName)
-                    ? 'name:'.$normalizedGroupName
-                    : 'row:'.$rowNumber;
-                $existingGroup = $importGroups[$groupKey] ?? null;
-                $code = $existingGroup['kode_barang'] ?? $sourceCode;
-
-                if ($code === null || is_numeric($code)) {
-                    do {
-                        $code = sprintf('BRG-%03d', ++$nextCodeNumber);
-                    } while (isset($usedCodes[Str::upper($code)]) || in_array(
-                        Str::upper($code),
-                        array_column($importGroups, 'kode_barang'),
-                        true,
-                    ));
-                }
 
                 $data = [
                     'nomor_barang' => $sourceGroupNumber,
                     'kategori' => $mappedRow['kategori'] ?? null,
                     'keterangan_kategori' => $mappedRow['keterangan_kategori'] ?? null,
-                    'kode_barang' => $code,
                     'nama_barang' => $mappedRow['nama_barang'] ?? null,
                     'satuan' => $mappedRow['satuan'] ?? null,
-                    'stok_total' => $mappedRow['stok_total'] ?? 1,
+                    'stok_total' => $mappedRow['stok_total'] ?? null,
                     'stok_tersedia' => $mappedRow['stok_tersedia'] ?? $mappedRow['stok_total'] ?? 1,
                     'kondisi' => $condition,
                     'kelayakan' => $eligibility,
@@ -1156,9 +1183,29 @@ class ManageBarang extends Controller
                     'kode_lemari' => $cabinetCode,
                     'lemari' => $cabinetName,
                     'keterangan_lemari' => $cabinetDescription,
+                    'toolbox' => $toolboxName,
+                    'keterangan_toolbox' => $toolboxDescription,
                 ];
 
-                // ASVS V2.2.1/V2.2.2/V2.2.3: Validate each row and keep grouped location rows consistent.
+                $groupKey = filled($groupName)
+                    ? 'master:'.$this->importGroupFingerprint($data)
+                    : 'row:'.$rowNumber;
+                $existingGroup = $importGroups[$groupKey] ?? null;
+                $code = $existingGroup['kode_barang'] ?? null;
+
+                if ($code === null) {
+                    do {
+                        $code = sprintf('BRG-%03d', ++$nextCodeNumber);
+                    } while (isset($usedCodes[Str::upper($code)]) || in_array(
+                        Str::upper($code),
+                        array_column($importGroups, 'kode_barang'),
+                        true,
+                    ));
+                }
+
+                $data['kode_barang'] = $code;
+
+                // ASVS V2.2.1/V2.2.2/V2.2.3: Validate each row and group matching master data across locations.
                 $validator = Validator::make($data, [
                     'nomor_barang' => ['nullable', 'string', 'max:30'],
                     'kategori' => ['required', 'string', 'max:100'],
@@ -1171,15 +1218,9 @@ class ManageBarang extends Controller
                     'kondisi' => ['required', Rule::in(['baru', 'lama'])],
                     'kelayakan' => ['required', Rule::in(['layak', 'tidak_layak'])],
                     'spesifikasi' => ['nullable', 'string', 'max:255'],
-                    'kode_ruangan' => ['nullable', 'string', 'max:20'],
+                    'kode_ruangan' => ['required', 'string', 'max:20'],
                     'ruangan' => ['required', 'string', 'max:100'],
                     'keterangan_ruangan' => ['nullable', 'string', 'max:255'],
-                    'kode_lemari' => [
-                        Rule::requiredIf($isNewCabinet),
-                        'nullable',
-                        'string',
-                        'max:20',
-                    ],
                     'lemari' => [
                         Rule::requiredIf($cabinetCode !== null || $cabinetDescription !== null),
                         'nullable',
@@ -1187,18 +1228,35 @@ class ManageBarang extends Controller
                         'max:100',
                     ],
                     'keterangan_lemari' => ['nullable', 'string', 'max:255'],
+                    'toolbox' => [
+                        Rule::requiredIf($toolboxDescription !== null),
+                        'nullable',
+                        'string',
+                        'max:100',
+                    ],
+                    'keterangan_toolbox' => ['nullable', 'string', 'max:255'],
                 ], [
                     'kondisi.required' => 'Kondisi barang wajib diisi atau tidak dikenali.',
                     'kondisi.in' => 'Kondisi barang harus Baru atau Lama.',
                     'nama_barang.required' => 'Nama Barang wajib diisi.',
-                    'ruangan.required' => 'Ruangan wajib diisi untuk lemari baru atau jika nama lemari tidak dapat dicocokkan.',
-                    'kode_lemari.required' => 'Kode Lemari wajib diisi untuk lemari baru.',
-                    'lemari.required' => 'Nama Lemari wajib diisi jika kode atau keterangannya dimasukkan.',
+                    'kode_ruangan.required' => 'Kode Ruangan wajib diisi.',
+                    'ruangan.required' => 'Ruangan wajib diisi.',
+                    'lemari.required' => 'Nama Lemari wajib diisi jika keterangannya dimasukkan.',
+                    'toolbox.required' => 'Nama Toolbox wajib diisi jika keterangannya dimasukkan.',
+                    'required' => 'Kolom ini wajib diisi.',
+                    'string' => 'Isi kolom harus berupa teks.',
+                    'integer' => 'Isi kolom harus berupa angka bulat.',
+                    'min' => 'Jumlah tidak boleh kurang dari :min.',
+                    'lte' => 'Jumlah tersedia tidak boleh melebihi jumlah total.',
+                    'max' => 'Isi kolom tidak boleh lebih dari :max karakter.',
+                    'in' => 'Nilai kolom tidak dikenali.',
                 ]);
 
                 if ($validator->fails()) {
                     $failedRows++;
+                    $failedField = $validator->errors()->keys()[0] ?? null;
                     $rowErrors[] = $rowErrorContext + [
+                        'column' => $this->importColumnLabel(is_string($failedField) ? $failedField : null),
                         'message' => implode(' | ', $validator->errors()->all()),
                     ];
 
@@ -1208,20 +1266,11 @@ class ManageBarang extends Controller
                 $normalizedCode = Str::upper($code);
                 if (isset($usedCodes[$normalizedCode]) && $existingGroup === null) {
                     $failedRows++;
-                    $rowErrors[] = $rowErrorContext + ['code' => 'duplicate_code'];
-
-                    continue;
-                }
-
-                if ($existingGroup !== null && (
-                    ($existingGroup['source_code'] === null) !== ($sourceCode === null)
-                    || (
-                        $existingGroup['source_code'] !== null
-                        && Str::upper(trim((string) $existingGroup['source_code'])) !== Str::upper(trim((string) $sourceCode))
-                    )
-                )) {
-                    $failedRows++;
-                    $rowErrors[] = $rowErrorContext + ['code' => 'inconsistent_group'];
+                    $rowErrors[] = $rowErrorContext + [
+                        'code' => 'duplicate_code',
+                        'column' => 'KODE BARANG',
+                        'message' => 'Kode barang yang dihasilkan sudah digunakan. Ulangi impor atau hubungi administrator.',
+                    ];
 
                     continue;
                 }
@@ -1233,24 +1282,66 @@ class ManageBarang extends Controller
                     && $existingGroup['master_fingerprint'] !== $masterFingerprint
                 ) {
                     $failedRows++;
-                    $rowErrors[] = $rowErrorContext + ['code' => 'inconsistent_group'];
+                    $rowErrors[] = $rowErrorContext + [
+                        'code' => 'inconsistent_group',
+                        'column' => 'DATA BARANG',
+                        'message' => 'Data barang pada baris ini tidak konsisten dengan data yang dikelompokkan sebelumnya. Periksa nama, kategori, satuan, spesifikasi, kondisi, dan kelayakan.',
+                    ];
 
                     continue;
                 }
 
-                $itemFingerprint = $this->importItemFingerprint($validated, $roomName, $cabinetName);
+                $normalizedItemName = Str::lower(trim($validated['nama_barang']));
+                if (isset($existingBarangNames[$normalizedItemName])) {
+                    $failedRows++;
+                    $rowErrors[] = $rowErrorContext + [
+                        'code' => 'duplicate_name',
+                        'column' => 'NAMA BARANG',
+                        'message' => 'Nama barang sudah digunakan, termasuk oleh barang yang telah dihapus.',
+                    ];
+
+                    continue;
+                }
+
+                $nameGroupKey = $importGroupsByName[$normalizedItemName] ?? null;
+                if ($nameGroupKey !== null && $nameGroupKey !== $groupKey) {
+                    $failedRows++;
+                    $rowErrors[] = $rowErrorContext + [
+                        'code' => 'duplicate_name',
+                        'column' => 'NAMA BARANG',
+                        'message' => 'Nama barang sudah digunakan oleh data barang lain pada file impor.',
+                    ];
+
+                    continue;
+                }
+
+                $itemFingerprint = $this->importItemFingerprint(
+                    $validated,
+                    $roomName,
+                    $cabinetName,
+                    $toolboxName,
+                );
                 if (isset($importedItems[$itemFingerprint])) {
                     $failedRows++;
-                    $rowErrors[] = $rowErrorContext + ['code' => 'duplicate_item'];
+                    $rowErrors[] = $rowErrorContext + [
+                        'code' => 'duplicate_item',
+                        'column' => 'DATA BARANG / LOKASI',
+                        'message' => 'Barang dengan data dan lokasi yang sama sudah tercatat. Baris ini dilewati agar tidak terjadi duplikasi.',
+                    ];
 
                     continue;
                 }
 
                 $locationKey = Str::lower(trim((string) $roomName)).'|'
-                    .Str::lower(trim((string) $cabinetName));
+                    .Str::lower(trim((string) $cabinetName)).'|'
+                    .Str::lower(trim((string) $toolboxName));
                 if ($existingGroup !== null && isset($existingGroup['locations'][$locationKey])) {
                     $failedRows++;
-                    $rowErrors[] = $rowErrorContext + ['code' => 'duplicate_location'];
+                    $rowErrors[] = $rowErrorContext + [
+                        'code' => 'duplicate_location',
+                        'column' => 'LOKASI',
+                        'message' => 'Kombinasi ruangan, lemari, dan toolbox ini sudah tercatat untuk barang tersebut.',
+                    ];
 
                     continue;
                 }
@@ -1262,13 +1353,28 @@ class ManageBarang extends Controller
                     && $existingGroup['image_reference'] !== $imageReference
                 ) {
                     $failedRows++;
-                    $rowErrors[] = $rowErrorContext + ['code' => 'inconsistent_group'];
+                    $rowErrors[] = $rowErrorContext + [
+                        'code' => 'inconsistent_image',
+                        'column' => 'GAMBAR BARANG',
+                        'message' => 'Data barang yang sama menggunakan nama file gambar berbeda. Gunakan gambar yang sama untuk semua lokasi barang tersebut.',
+                    ];
 
                     continue;
                 }
 
                 $imagePathStored = null;
                 $groupedBarangId = null;
+                $importStage = 'GAMBAR BARANG';
+                $mutationPrefix = 'Import barang dari ';
+                $sheetLabel = $sourceSheetNumber !== null && $sourceSheetNumber > 1
+                    ? "sheet ke-{$sourceSheetNumber}, "
+                    : '';
+                $mutationSuffix = " ({$sheetLabel}baris Excel ke-{$rowNumber}).";
+                $mutationDescription = $mutationPrefix.mb_substr(
+                    $fileName,
+                    0,
+                    max(0, 255 - mb_strlen($mutationPrefix) - mb_strlen($mutationSuffix)),
+                ).$mutationSuffix;
                 try {
                     // 3. Pencocokan nama file gambar dari Excel dengan file di dalam ZIP
                     $imageColumnValue = $mappedRow['image'] ?? null;
@@ -1276,7 +1382,7 @@ class ManageBarang extends Controller
                         $cleanImageName = $imageReference;
                         if (isset($extractedImages[$cleanImageName])) {
                             $imgData = $extractedImages[$cleanImageName];
-                            $imagePathStored = $this->storeSupabaseImage(
+                            $imagePathStored = $this->storeLocalImage(
                                 new File($imgData['path']),
                             );
                         }
@@ -1287,27 +1393,33 @@ class ManageBarang extends Controller
                         &$kategoriByName,
                         &$ruanganByName,
                         &$ruanganByCode,
-                        &$lemariByRoomAndName,
+                        &$lemariByName,
                         &$lemariByRoomAndCode,
+                        &$toolboxByName,
                         $operator,
                         $log,
-                        $fileName,
                         $roomName,
                         $roomCode,
                         $roomDescription,
                         $cabinetName,
                         $cabinetCode,
                         $cabinetDescription,
+                        $toolboxName,
+                        $toolboxDescription,
                         $imagePathStored,
                         $existingGroup,
                         &$groupedBarangId,
+                        &$importStage,
+                        $mutationDescription,
                     ): void {
                         $validated = $validator->validated();
+                        $importStage = 'NAMA KATEGORI';
                         $kategori = $this->resolveKategori(
                             $validated['kategori'],
                             $validated['keterangan_kategori'] ?? null,
                             $kategoriByName,
                         );
+                        $importStage = 'KODE RUANGAN / NAMA RUANGAN';
                         $ruangan = $this->resolveRuangan(
                             $roomName,
                             $roomCode,
@@ -1315,17 +1427,23 @@ class ManageBarang extends Controller
                             $ruanganByName,
                             $ruanganByCode,
                         );
+                        $importStage = 'NAMA LEMARI';
                         $lemari = $ruangan instanceof Ruangan && filled($cabinetName)
                           ? $this->resolveLemari(
                               $ruangan,
                               $cabinetName,
                               $cabinetCode,
                               $cabinetDescription,
-                              $lemariByRoomAndName,
+                              $lemariByName,
                               $lemariByRoomAndCode,
                           )
                           : null;
+                        $importStage = 'NAMA TOOLBOX';
+                        $toolbox = filled($toolboxName)
+                            ? $this->resolveToolbox($toolboxName, $toolboxDescription, $toolboxByName)
+                            : null;
 
+                        $importStage = 'DATA BARANG';
                         if ($existingGroup !== null) {
                             $barang = Barang::query()
                                 ->whereKey($existingGroup['barang_id'])
@@ -1356,15 +1474,18 @@ class ManageBarang extends Controller
                             $stockBefore = 0;
                         }
 
+                        $importStage = 'LOKASI BARANG';
                         if ($ruangan instanceof Ruangan) {
                             $barang->lokasiBarangs()->create([
                                 'ruangan_id' => $ruangan->ruangan_id,
                                 'lemari_id' => $lemari?->lemari_id,
+                                'toolbox_id' => $toolbox?->toolbox_id,
                                 'stok_total' => $validated['stok_total'],
                                 'stok_tersedia' => $validated['stok_tersedia'],
                             ]);
                         }
 
+                        $importStage = 'RIWAYAT MUTASI';
                         $this->recordInboundMutation(
                             $barang,
                             $operator,
@@ -1374,7 +1495,7 @@ class ManageBarang extends Controller
                             $stockBefore,
                             $stockBefore + (int) $validated['stok_tersedia'],
                             $log->log_input_id,
-                            "Barang diimpor dari {$fileName}.",
+                            $mutationDescription,
                         );
                     });
                 } catch (ValidationException $exception) {
@@ -1383,7 +1504,9 @@ class ManageBarang extends Controller
                     }
 
                     $failedRows++;
+                    $failedField = $exception->validator->errors()->keys()[0] ?? null;
                     $rowErrors[] = $rowErrorContext + [
+                        'column' => $this->importColumnLabel(is_string($failedField) ? $failedField : null),
                         'message' => $exception->validator->errors()->first(),
                     ];
 
@@ -1397,20 +1520,19 @@ class ManageBarang extends Controller
                     report($exception);
 
                     $failedRows++;
-                    $rowErrors[] = $rowErrorContext + [
-                        'message' => 'Baris gagal disimpan karena terjadi kesalahan internal. Coba lagi atau hubungi administrator.',
-                    ];
+                    $rowErrors[] = $rowErrorContext + $this->importPersistenceFailure($importStage);
 
                     continue;
                 }
 
                 $successRows++;
+                $successExcelRows[] = $rowNumber;
                 if ($existingGroup === null) {
                     $usedCodes[$normalizedCode] = true;
+                    $importGroupsByName[$normalizedItemName] = $groupKey;
                     $importGroups[$groupKey] = [
                         'barang_id' => $groupedBarangId,
                         'kode_barang' => $code,
-                        'source_code' => $sourceCode,
                         'master_fingerprint' => $masterFingerprint,
                         'image_reference' => $imageReference,
                         'locations' => [$locationKey => true],
@@ -1422,7 +1544,17 @@ class ManageBarang extends Controller
                 $importedItems[$itemFingerprint] = true;
             }
 
-            $this->completeImport($log, $fileName, $totalRows, $successRows, $failedRows, $rowErrors);
+            $this->completeImport(
+                $log,
+                $fileName,
+                $totalRows,
+                $successRows,
+                $failedRows,
+                $rowErrors,
+                null,
+                $successExcelRows,
+                $sourceSheetNumber,
+            );
         } finally {
             if ($temporaryDirectory !== null) {
                 Storage::disk('local')->deleteDirectory($temporaryDirectory);
@@ -1435,21 +1567,35 @@ class ManageBarang extends Controller
         abort_unless($logInput->jenis_input === 'barang', 404);
 
         $status = $logInput->status;
+        $sourceSheetNumber = is_numeric($logInput->detail_error[3]['sheet_number'] ?? null)
+            ? (int) $logInput->detail_error[3]['sheet_number']
+            : null;
+        $successExcelRows = array_values(array_filter(
+            is_array($logInput->detail_error[3]['success_rows'] ?? null)
+                ? $logInput->detail_error[3]['success_rows']
+                : [],
+            static fn (mixed $row): bool => is_numeric($row) && (int) $row > 0,
+        ));
         $message = match ($status) {
             'proses' => 'Import sedang diproses.',
             'selesai' => "Import selesai. Berhasil: {$logInput->baris_berhasil}, gagal: {$logInput->baris_gagal}.",
             'sebagian' => "Import selesai sebagian. Berhasil: {$logInput->baris_berhasil}, gagal: {$logInput->baris_gagal}.",
             default => 'Import gagal diproses. Periksa format file, kolom wajib, dan arsip ZIP.',
         };
+        if ($successExcelRows !== []) {
+            $visibleRows = array_slice($successExcelRows, 0, 15);
+            $message .= ' Baris Excel berhasil: '.implode(', ', $visibleRows);
+            if (count($successExcelRows) > count($visibleRows)) {
+                $message .= ' dan '.(count($successExcelRows) - count($visibleRows))
+                    .' baris lainnya; buka Detail Import untuk daftar lengkap.';
+            } else {
+                $message .= '.';
+            }
+        }
+
         $rowErrors = is_array($logInput->detail_error[2] ?? null)
             ? $logInput->detail_error[2]
             : [];
-        $rowErrorMessages = [
-            'inconsistent_group' => 'Data barang dengan nama sama memiliki kategori, satuan, spesifikasi, kondisi, kelayakan, atau kode yang tidak konsisten.',
-            'duplicate_code' => 'Kode barang sudah digunakan.',
-            'duplicate_item' => 'Barang dengan nama, kategori, satuan, stok, kondisi, kelayakan, spesifikasi, dan lokasi yang sama sudah tercatat di inventaris. Baris ini dilewati agar tidak terjadi duplikasi.',
-            'duplicate_location' => 'Lokasi barang yang sama tercantum lebih dari sekali.',
-        ];
         $failureSummaries = [];
 
         foreach (array_slice($rowErrors, 0, 3) as $rowError) {
@@ -1457,21 +1603,16 @@ class ManageBarang extends Controller
                 continue;
             }
 
-            $excelRow = is_numeric($rowError['row'] ?? null) ? (int) $rowError['row'] : null;
-            $dataRow = is_numeric($rowError['data_row'] ?? null) ? (int) $rowError['data_row'] : null;
+            $formattedError = $this->formatImportRowError($rowError);
+            $excelRow = $formattedError['row'];
+            $dataRow = $formattedError['data_row'];
             $rowLabel = $dataRow !== null && $excelRow !== null
                 ? "Data ke-{$dataRow} (baris Excel ke-{$excelRow})"
                 : ($excelRow !== null ? "Baris Excel ke-{$excelRow}" : 'Baris tidak diketahui');
-            $reason = $rowErrorMessages[$rowError['code'] ?? '']
-                ?? (is_string($rowError['message'] ?? null) ? $rowError['message'] : '');
-
-            if (str_contains($reason, 'SQLSTATE[')) {
-                $reason = 'Kesalahan database saat memproses baris ini. Periksa data wajib dan format file.';
+            if (($formattedError['sheet_number'] ?? null) !== null) {
+                $rowLabel = "Sheet ke-{$formattedError['sheet_number']} · {$rowLabel}";
             }
-
-            if ($reason !== '') {
-                $failureSummaries[] = "{$rowLabel}: {$reason}";
-            }
+            $failureSummaries[] = "{$rowLabel} ({$formattedError['column']}): {$formattedError['message']}";
         }
 
         if ($failureSummaries !== []) {
@@ -1489,8 +1630,159 @@ class ManageBarang extends Controller
             'total_rows' => $logInput->total_baris,
             'success_rows' => $logInput->baris_berhasil,
             'failed_rows' => $logInput->baris_gagal,
+            'source_sheet_number' => $sourceSheetNumber,
+            'success_excel_rows' => $successExcelRows,
             'message' => $message,
         ]);
+    }
+
+    /**
+     * @return array{row: ?int, data_row: ?int, column: string, message: string, sheet_number?: int}
+     */
+    private function formatImportRowError(array $error): array
+    {
+        $errorColumns = [
+            'inconsistent_group' => 'DATA BARANG',
+            'inconsistent_image' => 'GAMBAR BARANG',
+            'duplicate_code' => 'KODE BARANG',
+            'duplicate_item' => 'DATA BARANG / LOKASI',
+            'duplicate_location' => 'LOKASI',
+        ];
+        $errorMessages = [
+            'inconsistent_group' => 'Data barang pada baris ini tidak konsisten dengan data yang dikelompokkan sebelumnya. Periksa nama, kategori, satuan, spesifikasi, kondisi, dan kelayakan.',
+            'inconsistent_image' => 'Data barang yang sama menggunakan nama file gambar berbeda. Gunakan gambar yang sama untuk semua lokasi barang tersebut.',
+            'duplicate_code' => 'Kode barang yang dihasilkan sudah digunakan. Ulangi impor atau hubungi administrator.',
+            'duplicate_item' => 'Barang dengan data dan lokasi yang sama sudah tercatat. Baris ini dilewati agar tidak terjadi duplikasi.',
+            'duplicate_location' => 'Kombinasi ruangan, lemari, dan toolbox ini sudah tercatat untuk barang tersebut.',
+        ];
+        $knownColumns = [
+            'NOMOR BARANG',
+            'GAMBAR BARANG',
+            'NAMA BARANG',
+            'SPESIFIKASI BARANG',
+            'NAMA KATEGORI',
+            'KETERANGAN KATEGORI',
+            'KODE RUANGAN',
+            'NAMA RUANGAN',
+            'KETERANGAN RUANGAN',
+            'KODE LEMARI',
+            'NAMA LEMARI',
+            'KETERANGAN LEMARI',
+            'NAMA TOOLBOX',
+            'KETERANGAN TOOLBOX',
+            'JUMLAH TOTAL',
+            'JUMLAH TERSEDIA',
+            'SATUAN',
+            'KONDISI',
+            'KELAYAKAN',
+            'DATA BARANG',
+            'DATA BARANG / LOKASI',
+            'LOKASI',
+            'LOKASI BARANG',
+            'RIWAYAT MUTASI',
+            'KODE RUANGAN / NAMA RUANGAN',
+        ];
+        $code = is_string($error['code'] ?? null) ? $error['code'] : '';
+        $column = is_string($error['column'] ?? null) ? $error['column'] : '';
+        if (! in_array($column, $knownColumns, true)) {
+            $column = $errorColumns[$code] ?? 'DATA BARANG';
+        }
+
+        $message = is_string($error['message'] ?? null)
+            ? trim($error['message'])
+            : ($errorMessages[$code] ?? 'Data pada baris ini tidak dapat diproses. Periksa kembali nilai dan lokasi barang.');
+
+        if (preg_match('/must not be greater than (\\d+) characters/i', $message, $matches) === 1) {
+            $message = "Kolom {$column} maksimal {$matches[1]} karakter.";
+        } elseif (
+            str_contains($message, 'SQLSTATE[')
+            || str_contains(Str::lower($message), 'kesalahan internal')
+        ) {
+            $message = "Penyimpanan pada kolom {$column} gagal. Periksa kembali nilai dan lokasi barang; jika tetap gagal, hubungi administrator dengan nomor baris Excel ini.";
+        }
+
+        $formattedError = [
+            'row' => is_numeric($error['row'] ?? null) ? (int) $error['row'] : null,
+            'data_row' => is_numeric($error['data_row'] ?? null) ? (int) $error['data_row'] : null,
+            'column' => $column,
+            'message' => $message !== '' ? $message : ($errorMessages[$code] ?? 'Data pada baris ini tidak dapat diproses.'),
+        ];
+        if (is_numeric($error['sheet_number'] ?? null) && (int) $error['sheet_number'] > 1) {
+            $formattedError['sheet_number'] = (int) $error['sheet_number'];
+        }
+
+        return $formattedError;
+    }
+
+    private function importColumnLabel(?string $field): string
+    {
+        return match ($field) {
+            'nomor_barang' => 'NOMOR BARANG',
+            'image' => 'GAMBAR BARANG',
+            'nama_barang' => 'NAMA BARANG',
+            'spesifikasi' => 'SPESIFIKASI BARANG',
+            'kategori' => 'NAMA KATEGORI',
+            'keterangan_kategori' => 'KETERANGAN KATEGORI',
+            'kode_ruangan' => 'KODE RUANGAN',
+            'ruangan' => 'NAMA RUANGAN',
+            'keterangan_ruangan' => 'KETERANGAN RUANGAN',
+            'kode_lemari' => 'KODE LEMARI',
+            'lemari' => 'NAMA LEMARI',
+            'keterangan_lemari' => 'KETERANGAN LEMARI',
+            'toolbox' => 'NAMA TOOLBOX',
+            'keterangan_toolbox' => 'KETERANGAN TOOLBOX',
+            'stok_total' => 'JUMLAH TOTAL',
+            'stok_tersedia' => 'JUMLAH TERSEDIA',
+            'satuan' => 'SATUAN',
+            'kondisi' => 'KONDISI',
+            'kelayakan' => 'KELAYAKAN',
+            default => 'DATA BARANG',
+        };
+    }
+
+    /**
+     * @return array{column: string, message: string}
+     */
+    private function importPersistenceFailure(string $stage): array
+    {
+        return match ($stage) {
+            'GAMBAR BARANG' => [
+                'column' => 'GAMBAR BARANG',
+                'message' => 'Gambar barang gagal disimpan. Periksa nama file pada Excel dan pastikan gambar tersedia di ZIP.',
+            ],
+            'NAMA KATEGORI' => [
+                'column' => 'NAMA KATEGORI',
+                'message' => 'Kategori gagal disimpan. Periksa nama dan keterangan kategori.',
+            ],
+            'KODE RUANGAN / NAMA RUANGAN' => [
+                'column' => 'KODE RUANGAN / NAMA RUANGAN',
+                'message' => 'Ruangan gagal disimpan. Pastikan kode ruangan sesuai dengan nama ruangan.',
+            ],
+            'NAMA LEMARI' => [
+                'column' => 'NAMA LEMARI',
+                'message' => 'Lemari gagal disimpan. Periksa nama lemari dan pastikan kode serta ruangan sesuai.',
+            ],
+            'NAMA TOOLBOX' => [
+                'column' => 'NAMA TOOLBOX',
+                'message' => 'Toolbox gagal disimpan. Periksa nama dan keterangan toolbox.',
+            ],
+            'DATA BARANG' => [
+                'column' => 'DATA BARANG',
+                'message' => 'Data barang gagal disimpan. Periksa nama, kategori, satuan, jumlah, kondisi, dan kelayakan.',
+            ],
+            'LOKASI BARANG' => [
+                'column' => 'LOKASI BARANG',
+                'message' => 'Lokasi barang gagal disimpan. Periksa kode dan nama ruangan serta pastikan lokasi belum tercatat untuk barang yang sama.',
+            ],
+            'RIWAYAT MUTASI' => [
+                'column' => 'RIWAYAT MUTASI',
+                'message' => 'Riwayat mutasi gagal dicatat, sehingga perubahan barang dan stok dibatalkan. Coba kembali atau hubungi administrator.',
+            ],
+            default => [
+                'column' => 'DATA BARANG',
+                'message' => 'Data pada baris ini tidak dapat disimpan. Periksa kolom dan lokasi; jika tetap gagal, hubungi administrator dengan nomor baris Excel.',
+            ],
+        };
     }
 
     public function store(StoreRequest $request): RedirectResponse|JsonResponse
@@ -1505,10 +1797,9 @@ class ManageBarang extends Controller
                 $attributes = $request->validated();
                 $locations = $attributes['locations'];
                 unset($attributes['locations'], $attributes['image']);
-                $attributes['kode_barang'] = $this->nextBarangCode();
 
                 if ($request->hasFile('image')) {
-                    $imagePathStored = $this->storeSupabaseImage($request->file('image'));
+                    $imagePathStored = $this->storeLocalImage($request->file('image'));
                     $attributes['image_path'] = $imagePathStored;
                 }
 
@@ -1555,80 +1846,47 @@ class ManageBarang extends Controller
             ->with('barang_feedback_action', 'ditambahkan');
     }
 
-    private function nextBarangCode(): string
+    private function storeLocalImage(\Symfony\Component\HttpFoundation\File\File $file): string
     {
-        $usedCodes = array_fill_keys(
-            array_map('strtoupper', Barang::withTrashed()->lockForUpdate()->pluck('kode_barang')->all()),
-            true,
-        );
-        $nextCodeNumber = 0;
-
-        foreach (array_keys($usedCodes) as $code) {
-            if (preg_match('/^BRG-(\d+)$/', $code, $matches) === 1) {
-                $nextCodeNumber = max($nextCodeNumber, (int) $matches[1]);
-            }
-        }
-
-        do {
-            $code = sprintf('BRG-%03d', ++$nextCodeNumber);
-        } while (isset($usedCodes[$code]));
-
-        return $code;
-    }
-
-    private function storeSupabaseImage(\Symfony\Component\HttpFoundation\File\File $file): string
-    {
-        $diskConfig = config('filesystems.disks.supabase', []);
-        if (($diskConfig['driver'] ?? null) === 's3') {
-            foreach (['key', 'secret', 'bucket', 'endpoint', 'url'] as $requiredConfig) {
-                if (blank($diskConfig[$requiredConfig] ?? null)) {
-                    throw new \RuntimeException(
-                        'Konfigurasi Supabase Storage belum lengkap. Isi SUPABASE_PROJECT_REF, SUPABASE_BUCKET, SUPABASE_S3_ACCESS_KEY_ID, dan SUPABASE_S3_SECRET_ACCESS_KEY.',
-                    );
-                }
-            }
-        }
-
         $extension = $file->guessExtension();
         if (! in_array($extension, ['jpg', 'jpeg', 'png', 'webp'], true)) {
             throw new \RuntimeException('Format gambar barang tidak didukung.');
         }
 
         // ASVS 5.3.2: Generate object names on the server instead of trusting uploaded filenames.
-        $path = Storage::disk('supabase')->putFileAs(
+        $path = Storage::disk('public')->putFileAs(
             'barang_img',
             $file,
             Str::uuid().'.'.$extension,
         );
 
         if (! is_string($path) || $path === '') {
-            throw new \RuntimeException('Gambar barang gagal disimpan ke Supabase Storage.');
+            throw new \RuntimeException('Gambar barang gagal disimpan.');
         }
 
-        return Barang::SUPABASE_IMAGE_PATH_PREFIX.$path;
+        return $path;
     }
 
     private function deleteStoredImage(string $imageReference): void
     {
-        $disk = 'public';
         $path = $imageReference;
 
-        if (str_starts_with($imageReference, Barang::SUPABASE_IMAGE_PATH_PREFIX)) {
-            $disk = 'supabase';
-            $path = substr($imageReference, strlen(Barang::SUPABASE_IMAGE_PATH_PREFIX));
+        // Strip legacy supabase prefix if present in old data
+        if (str_starts_with($path, Barang::SUPABASE_IMAGE_PATH_PREFIX)) {
+            $path = substr($path, strlen(Barang::SUPABASE_IMAGE_PATH_PREFIX));
         }
 
         if (preg_match('/\Abarang_img\/[A-Za-z0-9._-]+\.(?:jpe?g|png|webp)\z/i', $path) !== 1) {
             throw new \RuntimeException('Referensi gambar barang tidak valid.');
         }
 
-        $storage = Storage::disk($disk);
+        $storage = Storage::disk('public');
         if ($storage->exists($path) && ! $storage->delete($path)) {
             throw new \RuntimeException('Gambar barang lama gagal dihapus dari penyimpanan.');
         }
     }
 
-    public function update(UpdateRequest $request, Barang $barang): RedirectResponse
+    public function update(UpdateRequest $request, Barang $barang): RedirectResponse|JsonResponse
     {
         $actor = $request->user();
         abort_unless($actor instanceof User, 403);
@@ -1656,7 +1914,7 @@ class ManageBarang extends Controller
 
                 if ($request->hasFile('image')) {
                     $previousImagePath = $lockedBarang->image_path;
-                    $newImagePathStored = $this->storeSupabaseImage($request->file('image'));
+                    $newImagePathStored = $this->storeLocalImage($request->file('image'));
                     $attributes['image_path'] = $newImagePathStored;
                 }
 
@@ -1678,8 +1936,15 @@ class ManageBarang extends Controller
             $this->deleteStoredImage($previousImagePath);
         }
 
+        $barang->refresh();
+        $message = "Barang {$barang->nama_barang} berhasil diperbarui.";
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $message]);
+        }
+
         return redirect()->route('admin.barang')
-            ->with('success', "Barang {$barang->nama_barang} berhasil diperbarui.")
+            ->with('success', $message)
             ->with('barang_feedback_name', $barang->nama_barang)
             ->with('barang_feedback_action', 'diperbarui');
     }
@@ -2009,7 +2274,7 @@ class ManageBarang extends Controller
     ): string {
         $roomName = $roomNames->get($roomId, 'Ruangan tidak tersedia');
         $cabinetName = $cabinetId === null ? null : $cabinetNames->get($cabinetId, 'Lemari tidak tersedia');
-        $toolboxName = $toolboxId === null ? null : $toolboxNames->get($toolboxId, 'Wadah tidak tersedia');
+        $toolboxName = $toolboxId === null ? null : $toolboxNames->get($toolboxId, 'Toolbox tidak tersedia');
         $locationNames = array_filter([
             $roomName,
             $cabinetName,
@@ -2100,6 +2365,8 @@ class ManageBarang extends Controller
         int $failedRows,
         array $rowErrors,
         ?string $fileError = null,
+        array $successExcelRows = [],
+        ?int $sourceSheetNumber = null,
     ): void {
         $status = $fileError !== null || ($failedRows > 0 && $successRows === 0)
           ? 'gagal'
@@ -2110,7 +2377,12 @@ class ManageBarang extends Controller
             'baris_berhasil' => $successRows,
             'baris_gagal' => $failedRows,
             'status' => $status,
-            'detail_error' => [$fileName, $fileError, $rowErrors],
+            'detail_error' => [
+                $fileName,
+                $fileError,
+                $rowErrors,
+                ['success_rows' => $successExcelRows, 'sheet_number' => $sourceSheetNumber],
+            ],
             'selesai_at' => now(),
         ]);
     }
@@ -2121,7 +2393,7 @@ class ManageBarang extends Controller
         ?string $cabinetName,
         ?string $toolboxName = null,
     ): string {
-        // ASVS V2.2.1: Compare all inventory and location fields because item names may legitimately repeat.
+        // ASVS V2.2.1: Compare location data separately so one named item can span multiple locations.
         $normalized = [
             Str::lower(trim((string) ($data['kategori'] ?? ''))),
             Str::lower(trim((string) ($data['nama_barang'] ?? ''))),
@@ -2293,10 +2565,6 @@ class ManageBarang extends Controller
         $mapping = [];
         foreach ($headers as $index => $header) {
             $normalized = trim(preg_replace('/[^a-z0-9]+/', '_', Str::ascii(Str::lower((string) $header))) ?? '', '_');
-            if (in_array($normalized, ['no', 'nomor'], true)) {
-                $mapping['kode_barang'] = $index;
-            }
-
             foreach (self::IMPORT_COLUMNS as $field => $aliases) {
                 if (! in_array($normalized, $aliases, true)) {
                     continue;
@@ -2321,6 +2589,8 @@ class ManageBarang extends Controller
             'satuan' => 'Satuan',
             'stok_total' => 'Jumlah Total',
             'kondisi' => 'Kondisi',
+            'kode_ruangan' => 'Kode Ruangan',
+            'ruangan' => 'Ruangan',
         ];
         $missingColumns = [];
 
@@ -2328,10 +2598,6 @@ class ManageBarang extends Controller
             if (! array_key_exists($field, $mapping)) {
                 $missingColumns[] = $label;
             }
-        }
-
-        if (! array_key_exists('ruangan', $mapping) && ! array_key_exists('lemari', $mapping)) {
-            $missingColumns[] = 'Ruangan atau Nama Lemari';
         }
 
         return $missingColumns;
@@ -2423,12 +2689,12 @@ class ManageBarang extends Controller
     ): Ruangan {
         $key = Str::lower(trim($name));
         $normalizedCode = $code === null ? null : Str::lower(trim($code));
-        $roomByName = $nameIndex[$key] ?? Ruangan::withTrashed()
+        $roomByName = $nameIndex[$key] ?? Ruangan::query()
             ->whereRaw('LOWER(TRIM(nama_ruangan)) = ?', [$key])
             ->first();
         $roomByCode = $normalizedCode === null
             ? null
-            : ($codeIndex[$normalizedCode] ?? Ruangan::withTrashed()
+            : ($codeIndex[$normalizedCode] ?? Ruangan::query()
                 ->whereRaw('LOWER(TRIM(kode_ruangan)) = ?', [$normalizedCode])
                 ->first());
 
@@ -2447,7 +2713,7 @@ class ManageBarang extends Controller
             $ruangan = Ruangan::create([
                 'kode_ruangan' => trim((string) ($code ?? $this->nextLocationCode(
                     'RGN',
-                    Ruangan::withTrashed()->lockForUpdate()->pluck('kode_ruangan')->all(),
+                    Ruangan::query()->lockForUpdate()->pluck('kode_ruangan')->all(),
                 ))),
                 'nama_ruangan' => trim($name),
                 'keterangan' => $description,
@@ -2463,10 +2729,6 @@ class ManageBarang extends Controller
                 throw ValidationException::withMessages([
                     'kode_ruangan' => 'Kode ruangan tidak sesuai dengan nama ruangan.',
                 ]);
-            }
-
-            if ($ruangan->trashed()) {
-                $ruangan->restore();
             }
 
             if ($description !== null && $ruangan->keterangan !== $description) {
@@ -2489,12 +2751,17 @@ class ManageBarang extends Controller
         array &$nameIndex,
         array &$codeIndex,
     ): Lemari {
-        $key = $ruangan->ruangan_id.'|'.Str::lower(trim($name));
+        $key = Str::lower(trim($name));
         $normalizedCode = $code === null ? null : Str::lower(trim($code));
         $cabinetByName = $nameIndex[$key] ?? Lemari::withTrashed()
-            ->where('ruangan_id', $ruangan->ruangan_id)
             ->whereRaw('LOWER(TRIM(nama_lemari)) = ?', [Str::lower(trim($name))])
             ->first();
+        if ($cabinetByName instanceof Lemari && $cabinetByName->ruangan_id !== $ruangan->ruangan_id) {
+            throw ValidationException::withMessages([
+                'lemari' => 'Nama lemari sudah digunakan di ruangan lain.',
+            ]);
+        }
+
         $codeKey = $normalizedCode === null ? null : $ruangan->ruangan_id.'|'.$normalizedCode;
         $cabinetByCode = $codeKey === null
             ? null
@@ -2515,15 +2782,9 @@ class ManageBarang extends Controller
 
         $lemari = $cabinetByName ?? $cabinetByCode;
         if (! $lemari instanceof Lemari) {
-            if ($code === null) {
-                throw ValidationException::withMessages([
-                    'kode_lemari' => 'Kode Lemari wajib diisi untuk lemari baru.',
-                ]);
-            }
-
             $lemari = Lemari::create([
                 'ruangan_id' => $ruangan->ruangan_id,
-                'kode_lemari' => trim($code),
+                'kode_lemari' => $code === null ? null : trim($code),
                 'nama_lemari' => trim($name),
                 'keterangan' => $description,
             ]);
@@ -2556,6 +2817,34 @@ class ManageBarang extends Controller
         return $lemari;
     }
 
+    private function resolveToolbox(string $name, ?string $description, array &$index): Toolbox
+    {
+        $key = Str::lower(trim($name));
+        $toolbox = $index[$key] ?? Toolbox::withTrashed()
+            ->whereRaw('LOWER(TRIM(nama_toolbox)) = ?', [$key])
+            ->first();
+
+        if (! $toolbox instanceof Toolbox) {
+            $toolbox = Toolbox::create([
+                'nama_toolbox' => trim($name),
+                'keterangan' => $description,
+            ]);
+        } else {
+            if ($toolbox->trashed()) {
+                $toolbox->restore();
+            }
+
+            if ($description !== null && $toolbox->keterangan !== $description) {
+                $toolbox->keterangan = $description;
+                $toolbox->save();
+            }
+        }
+
+        $index[$key] = $toolbox;
+
+        return $toolbox;
+    }
+
     private function normalizeImportCondition(?string $value): ?string
     {
         $normalized = Str::lower(trim((string) $value));
@@ -2576,11 +2865,15 @@ class ManageBarang extends Controller
             '_',
         );
 
-        return match ($normalized) {
-            'baik', 'layak', 'layak_pakai' => 'layak',
-            'tidak_layak', 'tidak_layak_pakai', 'rusak', 'tidak_baik' => 'tidak_layak',
-            default => null,
-        };
+        if (preg_match('/(?:^|_)(?:tidak_layak|tidak_layak_pakai|rusak|tidak_baik)(?:_|$)/', $normalized) === 1) {
+            return 'tidak_layak';
+        }
+
+        if (preg_match('/(?:^|_)(?:baik|layak|layak_pakai)(?:_|$)/', $normalized) === 1) {
+            return 'layak';
+        }
+
+        return null;
     }
 
     private function importCell(mixed $value): ?string

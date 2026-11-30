@@ -151,7 +151,7 @@ class BerandaController extends Controller
             $inventoryKinds = Barang::query()->count();
             $loanStatusCounts = DetailPeminjaman::query()
                 ->whereHas('peminjaman', fn (Builder $query) => $query->where('akun_id', $user->getKey()))
-                ->selectRaw('status, COUNT(*) as aggregate')
+                ->selectRaw('status, SUM(jumlah_pinjam) as aggregate')
                 ->groupBy('status')
                 ->pluck('aggregate', 'status');
         }
@@ -166,14 +166,14 @@ class BerandaController extends Controller
                 ->get();
             $catalogItems = Barang::query()
                 ->with('kategori')
-                ->where('stok_tersedia', '>', 0)
                 ->when($search !== '', fn (Builder $query): Builder => $query->where(function (Builder $query) use ($search): void {
                     $query->where('nama_barang', 'like', '%'.$search.'%')
                         ->orWhere('kode_barang', 'like', '%'.$search.'%');
                 }))
                 ->when($selectedCategory !== '', fn (Builder $query): Builder => $query->where('kategori_id', $selectedCategory))
-                ->orderBy('nama_barang')
-                ->paginate(12, ['*'], 'catalog_page')
+                ->orderByDesc('created_at')
+                ->orderByDesc('barang_id')
+                ->paginate(8, ['*'], 'catalog_page')
                 ->withQueryString();
         }
 
@@ -204,7 +204,9 @@ class BerandaController extends Controller
                             ->orWhere('kode_barang', 'like', '%'.$historySearch.'%')),
                 ))
                 ->latest('tanggal_pengajuan')
-                ->paginate(8, ['*'], 'history_page')
+                ->orderByDesc('created_at')
+                ->orderByDesc('peminjaman_id')
+                ->paginate(10, ['*'], 'history_page')
                 ->withQueryString();
         }
 

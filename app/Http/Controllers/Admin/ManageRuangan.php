@@ -32,7 +32,7 @@ class ManageRuangan extends Controller
                 });
             })
             ->latest()
-            ->paginate(12)
+            ->paginate(10)
             ->withQueryString();
 
         /** @var View $renderedView */

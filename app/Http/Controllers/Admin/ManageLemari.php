@@ -7,6 +7,7 @@ use App\Http\Requests\ManageLemari\StoreRequest;
 use App\Http\Requests\ManageLemari\UpdateRequest;
 use App\Models\Lemari;
 use App\Models\Ruangan;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,11 +25,11 @@ class ManageLemari extends Controller
             'ruangan_id' => [
                 'nullable',
                 'string',
-                Rule::exists('ruangan', 'ruangan_id')->where(fn ($query) => $query->whereNull('deleted_at')),
+                Rule::exists('ruangan', 'ruangan_id'),
             ],
         ]);
 
-        $search = $filters['search'] ?? '';
+        $searchTerms = preg_split('/[\s\/]+/', trim($filters['search'] ?? ''), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 
         $lemaris = Lemari::query()
             ->select([
@@ -39,23 +40,34 @@ class ManageLemari extends Controller
                 'keterangan',
                 'created_at',
             ])
-            ->with(['ruangan:ruangan_id,nama_ruangan'])
-            ->withCount('lokasiBarangs')
+            ->with(['ruangan:ruangan_id,kode_ruangan,nama_ruangan,keterangan'])
+            ->withCount([
+                'lokasiBarangs' => fn (Builder $query) => $query->whereHas('barang'),
+            ])
             ->when($filters['ruangan_id'] ?? null, fn ($query, string $id) => $query->where('ruangan_id', $id))
-            // ASVS 2.2.1, 1.2.4: validated search input stays in parameterized Eloquent predicates.
-            ->when($search !== '', function ($query) use ($search): void {
-                $query->where(function ($query) use ($search): void {
-                    $query->where('kode_lemari', 'like', '%'.$search.'%')
-                        ->orWhere('nama_lemari', 'like', '%'.$search.'%');
-                });
+            ->when($searchTerms !== [], function (Builder $query) use ($searchTerms): void {
+                foreach ($searchTerms as $term) {
+                    $pattern = '%'.$term.'%';
+                    $query->where(function (Builder $query) use ($pattern): void {
+                        $query->where('kode_lemari', 'like', $pattern)
+                            ->orWhere('nama_lemari', 'like', $pattern)
+                            ->orWhere('keterangan', 'like', $pattern)
+                            ->orWhereHas('ruangan', function (Builder $ruangan) use ($pattern): void {
+                                $ruangan->where('kode_ruangan', 'like', $pattern)
+                                    ->orWhere('nama_ruangan', 'like', $pattern)
+                                    ->orWhere('keterangan', 'like', $pattern);
+                            });
+                    });
+                }
             })
             ->latest()
+            ->orderByDesc('kode_lemari')
             ->paginate(10)
             ->withQueryString();
 
         $ruangans = $request->ajax()
             ? collect()
-            : Ruangan::whereNull('deleted_at')->get(['ruangan_id', 'nama_ruangan']);
+            : Ruangan::query()->get(['ruangan_id', 'nama_ruangan']);
         $filteredRuangan = filled($filters['ruangan_id'] ?? null)
             ? ($ruangans->firstWhere('ruangan_id', $filters['ruangan_id'])
                 ?? Ruangan::query()->find($filters['ruangan_id']))
@@ -77,7 +89,7 @@ class ManageLemari extends Controller
             });
 
             return redirect()->route('admin.rak.index')
-                ->with('success', "Lemari/Rak {$validated['nama_lemari']} berhasil ditambahkan.");
+                ->with('success', "Lemari {$validated['nama_lemari']} berhasil ditambahkan.");
         } catch (QueryException $e) {
             if ($e->getCode() === '23000') {
                 return redirect()->back()->withInput()->with('error', 'Kode lemari untuk ruangan ini sudah digunakan.');
@@ -97,7 +109,7 @@ class ManageLemari extends Controller
             });
 
             return redirect()->route('admin.rak.index')
-                ->with('success', "Lemari/Rak {$lemari->nama_lemari} berhasil diperbarui.");
+                ->with('success', "Lemari {$lemari->nama_lemari} berhasil diperbarui.");
         } catch (QueryException $e) {
             if ($e->getCode() === '23000') {
                 return redirect()->back()->withInput()->with('error', 'Kode lemari untuk ruangan ini sudah digunakan.');
@@ -110,10 +122,10 @@ class ManageLemari extends Controller
     public function destroy(Lemari $lemari): RedirectResponse
     {
         try {
-            if ($lemari->lokasiBarangs()->exists()) {
+            if ($lemari->lokasiBarangs()->whereHas('barang')->exists()) {
                 return redirect()->back()->with(
                     'error',
-                    "Lemari/Rak {$lemari->nama_lemari} tidak dapat dihapus karena masih memiliki stok barang.",
+                    "Lemari {$lemari->nama_lemari} tidak dapat dihapus karena masih memiliki stok barang.",
                 );
             }
 
@@ -122,7 +134,7 @@ class ManageLemari extends Controller
             });
 
             return redirect()->route('admin.rak.index')
-                ->with('success', "Lemari/Rak {$lemari->nama_lemari} berhasil dihapus.");
+                ->with('success', "Lemari {$lemari->nama_lemari} berhasil dihapus.");
         } catch (\Exception $e) {
             Log::error('Gagal menghapus lemari: '.$e->getMessage()); // ✅ Sekarang Log sudah terdefinisi
 

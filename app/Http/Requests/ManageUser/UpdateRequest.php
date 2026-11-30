@@ -33,20 +33,7 @@ class UpdateRequest extends FormRequest
                 )->whereNull('deleted_at'),
             ],
             'password' => 'nullable|string|min:6',
-            'role' => ['required', Rule::in($this->user()?->canManageAllAccounts()
-                ? ['admin', 'laboran', 'peminjam']
-                : ['laboran'])],
             'is_active' => 'nullable|boolean',
-            'privileges' => [
-                'nullable',
-                'array',
-                function ($attribute, $value, $fail) {
-                    if ($this->role === 'laboran' && (empty($value) || count($value) === 0)) {
-                        $fail('Role Laboran wajib memiliki minimal 1 hak akses.');
-                    }
-                },
-            ],
-            'privileges.*' => ['string', Rule::in(['melihat', 'meminjamkan', 'manajemen'])],
         ];
     }
 }

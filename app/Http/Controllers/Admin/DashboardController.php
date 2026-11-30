@@ -53,21 +53,21 @@ class DashboardController extends Controller
                 [
                     'label' => 'Barang terdaftar',
                     ...$barangSummary,
-                    'icon' => 'mdi:package-variant-closed',
+                    'icon' => 'akar-icons:shipping-box-01',
                     'tone' => 'teal',
                     'url' => route('admin.barang'),
                 ],
                 [
-                    'label' => 'Ruangan aktif',
+                    'label' => 'Ruangan Aktif',
                     ...$ruanganSummary,
-                    'icon' => 'mdi:door-open',
+                    'icon' => 'boxicons:door-open-alt-filled',
                     'tone' => 'blue',
                     'url' => route('admin.ruangan.index'),
                 ],
                 [
-                    'label' => 'Rak penyimpanan',
+                    'label' => 'Rak Penyimpanan',
                     ...$rakSummary,
-                    'icon' => 'mdi:archive-outline',
+                    'icon' => 'material-symbols:shelves',
                     'tone' => 'amber',
                     'url' => route('admin.rak.index'),
                 ],
@@ -98,9 +98,9 @@ class DashboardController extends Controller
                 ->get();
 
             $statistics[] = [
-                'label' => 'Peminjaman pending',
+                'label' => 'Peminjaman Pending',
                 ...$pendingLoanSummary,
-                'icon' => 'mdi:clipboard-clock-outline',
+                'icon' => 'ic:baseline-manage-history',
                 'tone' => 'orange',
                 'url' => route('admin.peminjaman'),
             ];
@@ -200,10 +200,20 @@ class DashboardController extends Controller
                 ->get(['log_mutasi_barang_id', 'barang_id', 'tipe', 'jumlah', 'keterangan', 'created_at']);
 
             foreach ($mutations as $mutation) {
+                $mutationNote = $mutation->displayKeterangan();
+                $description = trim(
+                    ($mutation->barang?->nama_barang ?? 'Barang inventaris')." · {$mutation->jumlah} unit",
+                    ' ·',
+                );
+
+                if ($mutation->tipe !== 'dipinjam' && filled($mutationNote)) {
+                    $description .= ' · '.$mutationNote;
+                }
+
                 $this->addActivity(
                     $activities,
                     self::MUTATION_LABELS[$mutation->tipe] ?? 'Aktivitas stok',
-                    trim(($mutation->barang?->nama_barang ?? 'Barang inventaris')." · {$mutation->jumlah} unit · {$mutation->keterangan}", ' ·'),
+                    $description,
                     $mutation->created_at,
                     'mutation',
                 );
@@ -213,7 +223,7 @@ class DashboardController extends Controller
         if ($canViewInventory) {
             foreach ($this->withoutImportGeneratedRecords(Barang::query(), 'barang')
                 ->orderByDesc('created_at')
-                ->limit(5)
+                ->limit(3)
                 ->get(['nama_barang', 'created_at']) as $item) {
                 $this->addActivity($activities, 'Barang ditambahkan', $item->nama_barang, $item->created_at, 'item');
             }
@@ -240,7 +250,7 @@ class DashboardController extends Controller
                 $description = $rack->ruangan?->nama_ruangan
                     ? "{$rack->nama_lemari} · {$rack->ruangan->nama_ruangan}"
                     : $rack->nama_lemari;
-                $this->addActivity($activities, 'Rak ditambahkan', $description, $rack->created_at, 'rack');
+                $this->addActivity($activities, 'Lemari ditambahkan', $description, $rack->created_at, 'rack');
             }
         }
 
