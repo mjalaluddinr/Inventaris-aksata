@@ -1854,7 +1854,7 @@ class ManageBarang extends Controller
         }
 
         // ASVS 5.3.2: Generate object names on the server instead of trusting uploaded filenames.
-        $path = Storage::disk('public')->putFileAs(
+        $path = Storage::disk(config('filesystems.default'))->putFileAs(
             'barang_img',
             $file,
             Str::uuid().'.'.$extension,
@@ -1880,7 +1880,7 @@ class ManageBarang extends Controller
             throw new \RuntimeException('Referensi gambar barang tidak valid.');
         }
 
-        $storage = Storage::disk('public');
+        $storage = Storage::disk(config('filesystems.default'));
         if ($storage->exists($path) && ! $storage->delete($path)) {
             throw new \RuntimeException('Gambar barang lama gagal dihapus dari penyimpanan.');
         }

@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class Barang extends Model
@@ -93,8 +94,7 @@ class Barang extends Model
                 return null;
             }
 
-            // ASVS 1.2.1/1.2.2: Keep image requests on the page's origin and encode each URL path segment.
-            return '/storage/'.implode('/', array_map('rawurlencode', $pathSegments));
+            return Storage::disk(config('filesystems.default'))->url($imagePath);
         });
     }
 
