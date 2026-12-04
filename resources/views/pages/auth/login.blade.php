@@ -600,16 +600,26 @@
                     </span>
                     <div class="min-w-0 flex-1 pt-0.5">
                       <p id="login-error-title" class="text-base font-extrabold text-rose-950">
-                        {{ $errors->has('role') ? 'Akses akun tidak tersedia' : 'Periksa username dan password' }}
+                        {{ $errors->has('role') ? 'Akses akun tidak tersedia' : ($errors->has('service') ? 'Login sementara tidak tersedia' : 'Periksa username dan password') }}
                       </p>
                       <p class="mt-1 text-sm leading-6 text-rose-900/80">
-                        @if ($errors->has('role'))
+                        @if ($errors->has('service'))
+                          Layanan login sedang mengalami gangguan. Silakan coba lagi nanti.
+                        @elseif ($errors->has('role'))
                           Silakan hubungi administrator untuk memastikan hak akses akun Anda.
                         @else
                           Informasi login belum cocok. Periksa kembali username dan password Anda.
                         @endif
                       </p>
-                      @if ($errors->has('role'))
+                      @if ($errors->has('service'))
+                        <ul class="mt-3 space-y-2">
+                          @foreach ($errors->get('service') as $error)
+                            <li class="rounded-xl border border-rose-100 bg-white/80 px-3 py-2 text-sm leading-5 text-rose-800">
+                              {{ $error }}
+                            </li>
+                          @endforeach
+                        </ul>
+                      @elseif ($errors->has('role'))
                         <ul class="mt-3 space-y-2">
                           @foreach ($errors->get('role') as $error)
                             <li
@@ -860,7 +870,8 @@
         loginSpinner.classList.add('hidden');
         loginFeedback.textContent = error instanceof TypeError ?
           'Koneksi ke server terputus. Periksa jaringan, lalu coba lagi.' :
-          error instanceof Error ? error.message : 'Login gagal. Silakan coba lagi.';
+          error instanceof Error && error.message === 'Layanan login sedang tidak tersedia. Silakan coba lagi nanti.' ?
+          error.message : 'Login gagal. Silakan coba lagi.';
         loginFeedback.classList.remove('hidden');
         loginFeedback.focus();
       }

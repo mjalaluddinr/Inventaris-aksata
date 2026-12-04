@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Models\User;
 use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,13 +22,27 @@ class LoginController extends Controller
 
     public function login(LoginRequest $request): JsonResponse|RedirectResponse
     {
-        $user = User::query()
-            ->where('username', $request->username)
-            ->get()
-            ->first(
-                // ASVS 2.2.1: Preserve exact username matching even with a case-insensitive database collation.
-                fn (User $candidate): bool => hash_equals($candidate->username, $request->username),
-            );
+        try {
+            $user = User::query()
+                ->where('username', $request->username)
+                ->get()
+                ->first(
+                    // ASVS 2.2.1: Preserve exact username matching even with a case-insensitive database collation.
+                    fn (User $candidate): bool => hash_equals($candidate->username, $request->username),
+                );
+        } catch (QueryException $exception) {
+            report($exception);
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Layanan login sedang tidak tersedia. Silakan coba lagi nanti.',
+                ], 503);
+            }
+
+            return back()->withErrors([
+                'service' => 'Layanan login sedang tidak tersedia. Silakan coba lagi nanti.',
+            ])->withInput($request->only('username'));
+        }
 
         if (! $user || ! Hash::check($request->password, $user->password_hash)) {
             return $this->loginFailure($request, 'username', 'Username atau password salah.');
