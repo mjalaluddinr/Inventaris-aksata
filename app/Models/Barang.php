@@ -94,7 +94,7 @@ class Barang extends Model
                 return null;
             }
 
-            return Storage::disk(config('filesystems.default'))->url($imagePath);
+            return Storage::disk('public')->url($imagePath);
         });
     }
 

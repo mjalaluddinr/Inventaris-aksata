@@ -186,6 +186,7 @@ class UpdateRequest extends FormRequest
             'kondisi.in' => 'Kondisi barang tidak valid.',
             'kelayakan.in' => 'Status kelayakan tidak valid.',
             'image.image' => 'File barang harus berupa gambar.',
+            'image.uploaded' => 'Gambar gagal diunggah. Pastikan ukuran file maksimal 5 MB, lalu coba lagi.',
             'image.mimes' => 'Gambar barang harus berformat JPG, PNG, atau WEBP.',
             'image.max' => 'Ukuran gambar barang maksimal 5 MB.',
         ];

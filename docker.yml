@@ -46,6 +46,8 @@ services:
       retries: 10
     networks:
       - default
+    ports:
+      - "8080:80"
 
   db:
     image: mysql:8.4
@@ -58,7 +60,11 @@ services:
     volumes:
       - mysqldata:/var/lib/mysql
     healthcheck:
-      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u\"$${MYSQL_USER}\" -p\"$${MYSQL_PASSWORD}\" --silent"]
+      test:
+        [
+          "CMD-SHELL",
+          'mysqladmin ping -h 127.0.0.1 -u"$${MYSQL_USER}" -p"$${MYSQL_PASSWORD}" --silent',
+        ]
       interval: 5s
       timeout: 5s
       retries: 10

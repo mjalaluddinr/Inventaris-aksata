@@ -521,11 +521,11 @@
               const result = await response.json().catch(() => null);
   
               if (!response.ok || response.redirected) {
-                  const validationError = result?.errors ?
-                      Object.values(result.errors).flat().find(message => typeof message === 'string') :
+                  const validationError = Array.isArray(result?.errors?.image) ?
+                      result.errors.image.find(message => typeof message === 'string') :
                       null;
                   window.showToast(
-                      validationError || result?.message || 'Barang gagal disimpan. Coba lagi.',
+                      validationError || 'Barang gagal disimpan. Periksa data dan ukuran gambar (maksimal 5 MB), lalu coba lagi.',
                       'error'
                   );
                   return;
@@ -539,7 +539,7 @@
               window.showToast(result.message, 'success');
               await this.filterBarang();
           } catch (error) {
-              window.showToast(error.message || 'Barang gagal disimpan. Periksa koneksi lalu coba lagi.', 'error');
+              window.showToast('Barang gagal disimpan. Periksa koneksi dan coba lagi.', 'error');
           } finally {
               this.formSubmitting = false;
           }
@@ -905,8 +905,10 @@
               }
   
               if (!response.ok) {
-                  this.importError = Object.values(result.errors || {}).flat()[0] ||
-                      (response.status === 422 ? result.message : 'Import gagal diproses. Coba lagi nanti.');
+                  const validationMessage = Object.values(result.errors || {}).flat().find(message =>
+                      typeof message === 'string' && message.length < 200 && !message.includes('SQLSTATE')
+                  );
+                  this.importError = validationMessage || 'File gagal diproses. Periksa format dan ukuran file, lalu coba lagi.';
                   return;
               }
   
@@ -925,7 +927,7 @@
                   void this.pollBarangImportStatus(job.log_id);
               });
           } catch (error) {
-              this.importError = error.message || 'File tidak dapat diimpor. Periksa koneksi lalu coba lagi.';
+              this.importError = 'File tidak dapat diimpor. Periksa koneksi lalu coba lagi.';
           } finally {
               this.importLoading = this.importQueued;
           }
@@ -1583,8 +1585,8 @@
                           </option>
                         @endforeach
                       </select>
-                      <iconify-icon icon="mdi:chevron-down"
-                        class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-500"
+                      <iconify-icon icon="mdi:chevron-right"
+                        class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 rotate-90 text-slate-500"
                         aria-hidden="true"></iconify-icon>
                     </label>
                   </div>
@@ -2209,8 +2211,8 @@
                                   <option value="{{ $ruangan->ruangan_id }}">{{ $ruangan->nama_ruangan }}</option>
                                 @endforeach
                               </select>
-                              <iconify-icon icon="mdi:chevron-down" width="17"
-                                class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-500"
+                              <iconify-icon icon="mdi:chevron-right" width="17"
+                                class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rotate-90 text-slate-500"
                                 aria-hidden="true"></iconify-icon>
                             </span>
                           </label>
@@ -2230,8 +2232,8 @@
                                   <option :value="cabinet.lemari_id" x-text="cabinet.nama_lemari"></option>
                                 </template>
                               </select>
-                              <iconify-icon icon="mdi:chevron-down" width="17"
-                                class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-500"
+                              <iconify-icon icon="mdi:chevron-right" width="17"
+                                class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rotate-90 text-slate-500"
                                 aria-hidden="true"></iconify-icon>
                             </span>
                           </label>
@@ -2249,8 +2251,8 @@
                                   <option :value="toolbox.toolbox_id" x-text="toolbox.nama_toolbox"></option>
                                 </template>
                               </select>
-                              <iconify-icon icon="mdi:chevron-down" width="17"
-                                class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-slate-500"
+                              <iconify-icon icon="mdi:chevron-right" width="17"
+                                class="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rotate-90 text-slate-500"
                                 aria-hidden="true"></iconify-icon>
                             </span>
                           </label>

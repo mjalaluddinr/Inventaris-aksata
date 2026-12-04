@@ -66,6 +66,8 @@ class ManageBarang extends Controller
 
     private const MAX_IMPORT_IMAGE_PIXELS = 40000000;
 
+    private const BARANG_IMAGE_DISK = 'public';
+
     private const IMPORT_COLUMNS = [
         'kategori' => ['kategori', 'nama_kategori'],
         'keterangan_kategori' => ['keterangan_kategori'],
@@ -1830,6 +1832,14 @@ class ManageBarang extends Controller
                 $this->deleteStoredImage($imagePathStored);
             }
 
+            if ($request->expectsJson()) {
+                report($exception);
+
+                return response()->json([
+                    'message' => 'Gambar atau data barang gagal disimpan. Periksa kembali data dan coba lagi.',
+                ], 422);
+            }
+
             throw $exception;
         }
 
@@ -1854,7 +1864,7 @@ class ManageBarang extends Controller
         }
 
         // ASVS 5.3.2: Generate object names on the server instead of trusting uploaded filenames.
-        $path = Storage::disk(config('filesystems.default'))->putFileAs(
+        $path = Storage::disk(self::BARANG_IMAGE_DISK)->putFileAs(
             'barang_img',
             $file,
             Str::uuid().'.'.$extension,
@@ -1880,7 +1890,7 @@ class ManageBarang extends Controller
             throw new \RuntimeException('Referensi gambar barang tidak valid.');
         }
 
-        $storage = Storage::disk(config('filesystems.default'));
+        $storage = Storage::disk(self::BARANG_IMAGE_DISK);
         if ($storage->exists($path) && ! $storage->delete($path)) {
             throw new \RuntimeException('Gambar barang lama gagal dihapus dari penyimpanan.');
         }
@@ -1927,6 +1937,14 @@ class ManageBarang extends Controller
         } catch (\Throwable $exception) {
             if (is_string($newImagePathStored)) {
                 $this->deleteStoredImage($newImagePathStored);
+            }
+
+            if ($request->expectsJson()) {
+                report($exception);
+
+                return response()->json([
+                    'message' => 'Gambar atau data barang gagal disimpan. Periksa kembali data dan coba lagi.',
+                ], 422);
             }
 
             throw $exception;

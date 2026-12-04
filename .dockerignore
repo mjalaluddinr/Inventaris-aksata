@@ -9,3 +9,4 @@ node_modules
 vendor
 tests
 storage/logs
+public/storage

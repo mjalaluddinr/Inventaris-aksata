@@ -317,7 +317,7 @@
                 @empty
                   <tr>
                     <td colspan="{{ auth()->user()?->canManageInventory() ? 5 : 4 }}" class="px-6 py-12 text-center">
-                      <iconify-icon icon="mdi:archive-search-outline" class="mb-2 text-slate-300" width="42"
+                      <iconify-icon icon="mdi:archive-outline" class="mb-2 text-slate-300" width="42"
                         aria-hidden="true"></iconify-icon>
                       <p class="text-sm font-medium text-slate-600">
                         @if (filled($filters['search'] ?? null))
