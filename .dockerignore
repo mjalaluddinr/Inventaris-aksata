@@ -4,6 +4,7 @@
 .github
 .idea
 .vscode
+bootstrap/cache/*.php
 node_modules
 vendor
 tests

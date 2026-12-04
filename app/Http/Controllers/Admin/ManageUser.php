@@ -46,10 +46,9 @@ class ManageUser extends Controller
         $search = trim($filters['search'] ?? $filters['q'] ?? '');
         $driver = (new LogInput)->getConnection()->getDriverName();
         $castType = $driver === 'mysql' ? 'CHAR' : 'TEXT';
-        $likeOperator = $driver === 'pgsql' ? 'ILIKE' : 'LIKE';
 
         $logs = LogInput::query()
-            ->when($search !== '', function (Builder $query) use ($search, $castType, $likeOperator): void {
+            ->when($search !== '', function (Builder $query) use ($search, $castType): void {
                 $pattern = '%'.$search.'%';
                 $textColumns = ['log_input_id', 'jenis_input', 'nama_file', 'status'];
                 $castColumns = [
@@ -62,13 +61,13 @@ class ManageUser extends Controller
                 ];
 
                 // ASVS 1.2.4: Bind search values; SQL operators, casts, and column names are fixed allowlists.
-                $query->where(function (Builder $query) use ($pattern, $textColumns, $castColumns, $castType, $likeOperator): void {
+                $query->where(function (Builder $query) use ($pattern, $textColumns, $castColumns, $castType): void {
                     foreach ($textColumns as $column) {
-                        $query->orWhereRaw("{$column} {$likeOperator} ?", [$pattern]);
+                        $query->orWhereRaw("{$column} LIKE ?", [$pattern]);
                     }
 
                     foreach ($castColumns as $column) {
-                        $query->orWhereRaw("CAST({$column} AS {$castType}) {$likeOperator} ?", [$pattern]);
+                        $query->orWhereRaw("CAST({$column} AS {$castType}) LIKE ?", [$pattern]);
                     }
                 });
             })

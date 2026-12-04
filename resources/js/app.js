@@ -1292,6 +1292,10 @@ const initAdminAjaxNavigation = () => {
             });
             const responseUrl = new URL(response.url, window.location.href);
             const contentType = response.headers.get('content-type') || '';
+            if (response.redirected && responseUrl.origin === window.location.origin) {
+                window.location.assign(responseUrl.href);
+                return;
+            }
             // ASVS V4.1.1: accept only HTML navigation responses with a matching content type.
             if (
                 !response.ok
@@ -1320,6 +1324,8 @@ const initAdminAjaxNavigation = () => {
             if (!previousPage) {
                 throw new Error('The current admin page is no longer available.');
             }
+
+            window.Alpine.destroyTree(currentNavigation);
             previousPage.replaceWith(nextPage);
             currentNavigation.replaceChildren(...Array.from(nextNavigation.childNodes));
 
@@ -1330,6 +1336,12 @@ const initAdminAjaxNavigation = () => {
             main.scrollTop = scrollTop;
             updateAdminFieldIndicators();
             window.dispatchEvent(new CustomEvent('admin-sidebar-close'));
+
+            const pageHeading = nextPage.querySelector('h1');
+            if (pageHeading) {
+                pageHeading.tabIndex = -1;
+                pageHeading.focus({ preventScroll: true });
+            }
 
             if (pushHistory) {
                 window.history.pushState({

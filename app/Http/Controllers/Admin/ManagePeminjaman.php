@@ -134,8 +134,6 @@ class ManagePeminjaman extends Controller
     {
         $yearExpression = match (DB::connection()->getDriverName()) {
             'sqlite' => "strftime('%Y', tanggal_pengajuan)",
-            'pgsql' => 'EXTRACT(YEAR FROM tanggal_pengajuan)',
-            'sqlsrv' => 'YEAR(tanggal_pengajuan)',
             default => 'YEAR(tanggal_pengajuan)',
         };
 
@@ -160,7 +158,6 @@ class ManagePeminjaman extends Controller
         $weekCount = intdiv($daysInMonth + 6, 7);
         $dateExpression = match (DB::connection()->getDriverName()) {
             'sqlite' => 'DATE(peminjaman.tanggal_pengajuan)',
-            'pgsql', 'sqlsrv' => 'CAST(peminjaman.tanggal_pengajuan AS DATE)',
             default => 'DATE(peminjaman.tanggal_pengajuan)',
         };
         $dailyTotals = DB::table('detail_peminjaman')

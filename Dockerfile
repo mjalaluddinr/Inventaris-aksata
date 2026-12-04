@@ -2,7 +2,7 @@ FROM dunglas/frankenphp:1-php8.4-alpine AS php-base
 
 WORKDIR /app
 
-RUN install-php-extensions gd pdo_pgsql zip
+RUN install-php-extensions gd pdo_mysql zip
 
 FROM node:24-alpine AS assets
 

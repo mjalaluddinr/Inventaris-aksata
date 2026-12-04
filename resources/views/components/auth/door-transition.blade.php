@@ -274,11 +274,26 @@
   }
 
   .login-door-transition--submit.is-active .login-door-panel--left {
-    animation: login-door-open-left 4000ms both cubic-bezier(.45, 0, .15, 1);
+    animation: login-door-open-left 1500ms both cubic-bezier(.4, 0, .2, 1);
   }
 
   .login-door-transition--submit.is-active .login-door-panel--right {
-    animation: login-door-open-right 4000ms both cubic-bezier(.45, 0, .15, 1);
+    animation: login-door-open-right 1500ms both cubic-bezier(.4, 0, .2, 1);
+  }
+
+  .login-door-transition--submit.is-active .login-door-interior-brand {
+    animation-duration: 300ms;
+    animation-delay: 0ms;
+  }
+
+  .login-door-transition--submit.is-active .login-cabinet {
+    animation-duration: 300ms;
+    animation-delay: 0ms;
+  }
+
+  .login-door-transition--submit.is-active .cabinet-compartment .object {
+    animation-duration: 200ms;
+    animation-delay: 0ms;
   }
 
   .login-door-transition--submit.is-active {
@@ -290,11 +305,26 @@
   }
 
   .login-door-transition--logout.is-active .login-door-panel--left {
-    animation: login-door-close-left 3375ms 225ms both cubic-bezier(.45, 0, .15, 1);
+    animation: login-door-close-left 1350ms both cubic-bezier(.4, 0, .2, 1);
   }
 
   .login-door-transition--logout.is-active .login-door-panel--right {
-    animation: login-door-close-right 3375ms 225ms both cubic-bezier(.45, 0, .15, 1);
+    animation: login-door-close-right 1350ms both cubic-bezier(.4, 0, .2, 1);
+  }
+
+  .login-door-transition--logout.is-active .login-door-interior-brand {
+    animation-duration: 1350ms;
+    animation-delay: 0ms;
+  }
+
+  .login-door-transition--logout.is-active .login-cabinet {
+    animation-duration: 240ms;
+    animation-delay: 0ms;
+  }
+
+  .login-door-transition--logout.is-active .cabinet-compartment .object {
+    animation-duration: 200ms;
+    animation-delay: 0ms;
   }
 
   .login-door-transition--logout.is-active {
@@ -1109,24 +1139,54 @@
 
         const leftDoor = transition.querySelector('.login-door-panel--left');
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const logoutRequest = fetch(form.action, {
+          method: form.method || 'POST',
+          body: new FormData(form),
+          redirect: 'follow',
+          headers: {
+            Accept: 'text/html',
+            'X-Requested-With': 'XMLHttpRequest',
+          },
+          credentials: 'same-origin',
+        }).then(async (response) => {
+          const responseUrl = new URL(response.url, window.location.href);
+          const contentType = response.headers.get('content-type') || '';
+          if (!response.ok || !response.redirected || responseUrl.origin !== window.location.origin
+            || !contentType.includes('text/html')) {
+            throw new Error('Logout AJAX request did not return the login page.');
+          }
+
+          return { html: await response.text(), url: responseUrl.href };
+        });
+
+        const showLoginPage = async () => {
+          const loginPage = await logoutRequest;
+          window.history.replaceState(window.history.state, '', loginPage.url);
+          document.open();
+          document.write(loginPage.html);
+          document.close();
+        };
 
         if (reducedMotion) {
-          form.submit();
+          showLoginPage().catch(() => form.submit());
           return;
         }
 
-        let submitted = false;
-        const submit = () => {
-          if (submitted) return;
-          submitted = true;
+        let navigationStarted = false;
+        const navigateAfterClosing = () => {
+          if (navigationStarted) return;
+          navigationStarted = true;
           transition.removeAttribute('data-submitting');
-          form.submit();
+          showLoginPage().catch((error) => {
+            console.error('Logout AJAX request failed; submitting the logout form normally.', error);
+            form.submit();
+          });
         };
 
         leftDoor?.addEventListener('animationend', (event) => {
-          if (event.animationName === 'login-door-close-left') submit();
+          if (event.animationName === 'login-door-close-left') navigateAfterClosing();
         }, { once: true });
-        window.setTimeout(submit, 4650);
+        window.setTimeout(navigateAfterClosing, 1400);
       };
 
       window.addEventListener('pageshow', (event) => {

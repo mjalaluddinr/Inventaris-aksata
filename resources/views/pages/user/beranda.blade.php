@@ -114,7 +114,7 @@
 
       @media (hover: hover) and (pointer: fine) {
         .home-stat-card:hover {
-          min-height: clamp(128px, 20vw, 270px);
+          min-height: calc(clamp(76px, 12vw, 156px) + 15.2px);
           transform: translateY(-3px);
           align-items: center;
           text-align: center;
@@ -130,6 +130,12 @@
           min-height: 90px;
           padding: 0.75rem;
           border-radius: 1rem;
+        }
+
+        @media (hover: hover) and (pointer: fine) {
+          .home-stat-card:hover {
+            min-height: 105.2px;
+          }
         }
       }
 
@@ -180,6 +186,31 @@
         const home = document.getElementById('beranda');
         if (!home) {
           return;
+        }
+
+        const categoryMarquee = home.querySelector('.category-marquee');
+        const categoryTrack = categoryMarquee?.querySelector('.category-track');
+        const categoryLoop = categoryTrack?.firstElementChild;
+        if (categoryMarquee && categoryTrack && categoryLoop && categoryMarquee.dataset.loopReady !== 'true') {
+          categoryMarquee.dataset.loopReady = 'true';
+          if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            let previousFrame = 0;
+            let scrollPosition = 0;
+            let loopWidth = categoryLoop.getBoundingClientRect().width;
+            const scrollCategories = (timestamp) => {
+              if (previousFrame > 0 && !categoryMarquee.matches(':hover, :focus-within')) {
+                scrollPosition = (scrollPosition + (timestamp - previousFrame) * 0.08) % loopWidth;
+                categoryMarquee.scrollLeft = scrollPosition;
+              }
+              previousFrame = timestamp;
+              window.requestAnimationFrame(scrollCategories);
+            };
+            new ResizeObserver(() => {
+              loopWidth = categoryLoop.getBoundingClientRect().width;
+              scrollPosition %= Math.max(loopWidth, 1);
+            }).observe(categoryLoop);
+            window.requestAnimationFrame(scrollCategories);
+          }
         }
 
         const canTiltCards = window.matchMedia('(hover: hover) and (pointer: fine)').matches
@@ -342,24 +373,24 @@
         </div>
       </section>
 
-      <section class="category-marquee overflow-hidden bg-[#007b63] py-[calc(1.5rem+1.5px)] sm:py-[calc(1.75rem+1.5px)]"
+      <section class="category-marquee bg-[#007b63] py-[calc(1.5rem+1.5px)] sm:py-[calc(1.75rem+1.5px)]"
         role="region" aria-label="Kategori barang">
         @if ($categories->isNotEmpty())
           <div class="category-track"
             aria-label="Kategori barang bergerak. Arahkan kursor atau fokus untuk menghentikan gerakan.">
-            @foreach ([0, 1, 2, 3] as $copy)
+            @foreach ([0, 1] as $copy)
               <div
-                class="flex shrink-0 items-center gap-[clamp(0.75rem,1.5vw,1.25rem)] pr-[clamp(0.75rem,1.5vw,1.25rem)]"
+                class="flex min-w-[100vw] shrink-0 items-center gap-[clamp(1rem,2.5vw,2rem)] pr-[clamp(1rem,2.5vw,2rem)]"
                 @if ($copy > 0) aria-hidden="true" @endif>
-                @foreach ($categories as $category)
-                  <a href="{{ route('user.catalog', ['category' => $category->kategori_id]) }}"
-                    tabindex="{{ $copy > 0 ? '-1' : '0' }}"
-                    class="whitespace-nowrap text-[clamp(1rem,1.5vw,1.25rem)] font-bold text-white transition-colors hover:text-[#bff8e9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
-                    {{ $category->nama_kategori }}
-                  </a>
-                  @if (!$loop->last)
+                @foreach (range(1, 12) as $repeat)
+                  @foreach ($categories as $category)
+                    <a href="{{ route('user.catalog', ['category' => $category->kategori_id]) }}"
+                      tabindex="{{ $copy > 0 ? '-1' : '0' }}"
+                      class="shrink-0 whitespace-nowrap text-[clamp(1rem,1.5vw,1.25rem)] font-bold text-white transition-colors hover:text-[#bff8e9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+                      {{ $category->nama_kategori }}
+                    </a>
                     <span class="text-[clamp(1rem,1.5vw,1.25rem)] font-bold text-white/80" aria-hidden="true">•</span>
-                  @endif
+                  @endforeach
                 @endforeach
               </div>
             @endforeach
@@ -369,13 +400,13 @@
         @endif
       </section>
 
+      @if ($featuredItems->isNotEmpty())
       <section id="katalog" x-data="{}"
         class="w-full bg-[#e8f8f3] px-5 pb-6 pt-[clamp(2rem,3.5vw,3rem)] sm:px-8 lg:px-12"
         aria-labelledby="featured-heading">
         <div class="mx-auto max-w-none">
           <h2 id="featured-heading"
             class="mb-8 text-center text-[clamp(1.25rem,2.2vw,1.5rem)] font-bold text-[#134b41]">Sering dipinjam</h2>
-          @if ($featuredItems->isNotEmpty())
             <div class="relative">
               <div x-ref="popularItems"
                 class="home-popular-list flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-0.5 pb-3">
@@ -462,12 +493,9 @@
                   aria-hidden="true"></iconify-icon>
               </a>
             </div>
-          @else
-            <p class="rounded-xl bg-white p-6 text-center text-sm text-slate-500">Belum ada barang yang tersedia untuk
-              dipinjam.</p>
-          @endif
         </div>
       </section>
+      @endif
 
     </main>
   @elseif ($page === 'catalog')

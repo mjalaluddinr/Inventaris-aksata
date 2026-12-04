@@ -67,16 +67,6 @@
       }
     }
 
-    @keyframes category-scroll {
-      from {
-        transform: translateX(0);
-      }
-
-      to {
-        transform: translateX(-25%);
-      }
-    }
-
     .user-card-enter {
       animation: user-card-enter 420ms both cubic-bezier(.16, 1, .3, 1);
       transition: box-shadow 220ms ease, filter 220ms ease;
@@ -134,16 +124,11 @@
     .category-track {
       display: flex;
       width: max-content;
-      animation: category-scroll 9s linear infinite;
-    }
-
-    .category-marquee:hover .category-track,
-    .category-marquee:focus-within .category-track {
-      animation-play-state: paused;
     }
 
     .category-marquee {
-      scroll-snap-type: x mandatory;
+      overflow-x: auto;
+      overflow-y: hidden;
       scrollbar-width: none;
       -webkit-overflow-scrolling: touch;
     }

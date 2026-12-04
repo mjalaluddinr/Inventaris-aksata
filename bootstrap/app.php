@@ -19,9 +19,13 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         $isVercel = filter_var(env('VERCEL', false), FILTER_VALIDATE_BOOLEAN);
+        $trustedProxies = env('TRUSTED_PROXIES');
+        $trustedProxies = $trustedProxies === null
+            ? ($isVercel ? '*' : ['127.0.0.1', '::1'])
+            : ($trustedProxies === '*' ? '*' : array_filter(array_map('trim', explode(',', $trustedProxies))));
 
         $middleware->trustProxies(
-            at: $isVercel ? '*' : ['127.0.0.1', '::1'],
+            at: $trustedProxies,
             headers: Request::HEADER_X_FORWARDED_FOR
                 | Request::HEADER_X_FORWARDED_HOST
                 | Request::HEADER_X_FORWARDED_PROTO,

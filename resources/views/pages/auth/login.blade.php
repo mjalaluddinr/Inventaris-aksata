@@ -712,6 +712,7 @@
   </main>
 
   <script>
+    (() => {
     const togglePassword = document.getElementById('togglePassword');
     const passwordInput = document.getElementById('password');
     const eyeIcon = document.getElementById('eyeIcon');
@@ -790,14 +791,43 @@
           throw new Error('Tujuan login tidak valid. Silakan coba lagi.');
         }
 
+        const destinationPageRequest = fetch(redirectUrl.href, {
+          headers: { Accept: 'text/html' },
+          credentials: 'same-origin',
+          cache: 'no-store',
+        }).then(async (pageResponse) => {
+          const pageUrl = new URL(pageResponse.url, redirectUrl.href);
+          const contentType = pageResponse.headers.get('content-type') || '';
+          if (!pageResponse.ok || pageUrl.origin !== window.location.origin || !contentType.includes('text/html')) {
+            throw new Error('Halaman tujuan login tidak dapat dimuat.');
+          }
+
+          return { html: await pageResponse.text(), url: pageUrl.href };
+        });
+
+        const showDestinationPage = async () => {
+          try {
+            const destinationPage = await destinationPageRequest;
+            window.history.replaceState(window.history.state, '', destinationPage.url);
+            document.open();
+            document.write(destinationPage.html);
+            document.close();
+          } catch (error) {
+            console.error('Unable to display the authenticated page without a full navigation.', error);
+            window.location.assign(redirectUrl.href);
+          }
+        };
+
         loginTransitionStarted = true;
+        loginSpinner.classList.add('hidden');
+        loginBtn.setAttribute('aria-busy', 'false');
 
         const loginPage = document.querySelector('.login-page');
         const submitTransition = document.querySelector('.login-door-transition--submit');
         const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
         if (!submitTransition || reducedMotion) {
-          window.location.assign(redirectUrl.href);
+          await showDestinationPage();
           return;
         }
 
@@ -811,7 +841,7 @@
         const redirectAfterOpening = () => {
           if (redirected) return;
           redirected = true;
-          window.location.assign(redirectUrl.href);
+          showDestinationPage();
         };
 
         leftDoor?.addEventListener('animationend', (animationEvent) => {
@@ -822,7 +852,7 @@
           once: true
         });
 
-        window.setTimeout(redirectAfterOpening, 4100);
+        window.setTimeout(redirectAfterOpening, 1000);
       } catch (error) {
         loginBtn.disabled = false;
         loginBtn.setAttribute('aria-busy', 'false');
@@ -835,6 +865,7 @@
         loginFeedback.focus();
       }
     });
+    })();
   </script>
 </body>
 
