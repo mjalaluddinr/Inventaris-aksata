@@ -27,7 +27,7 @@
       }
     }
 
-    @keyframes login-device-float {
+    w @keyframes login-device-float {
 
       0%,
       100% {
@@ -48,6 +48,20 @@
 
       50% {
         transform: translate3d(12px, -10px, 0) scale(1.04);
+      }
+    }
+
+    @keyframes login-mobile-watermark-drift {
+
+      0%,
+      100% {
+        transform: translate(-50%, -50%) scale(1.08);
+        opacity: 1;
+      }
+
+      50% {
+        transform: translate(-50%, -50%) scale(0.88);
+        opacity: 0.78;
       }
     }
 
@@ -144,22 +158,20 @@
       body {
         height: auto;
         min-height: 100dvh;
-        padding: 0.5rem;
+        padding: 0;
         overflow-x: hidden;
         overflow-y: auto;
-        background: #e8f3f0;
+        background: #005760;
       }
 
       .login-page {
         display: block;
         height: auto;
-        min-height: calc(100dvh - 1rem);
+        min-height: 100dvh;
         overflow: visible;
-        border-radius: 1.5rem;
-        box-shadow: 0 12px 36px rgb(0 56 90 / 15%);
-        background:
-          radial-gradient(ellipse at 50% 0%, rgb(0 177 156 / 34%), transparent 48%),
-          linear-gradient(155deg, #007f78 0%, #005760 46%, #00385a 100%);
+        border-radius: 0;
+        box-shadow: none;
+        background: #006b70;
       }
 
       .login-brand-panel {
@@ -194,95 +206,136 @@
         z-index: 1;
         flex-direction: column;
         height: auto;
-        min-height: calc(100dvh - 1rem);
+        min-height: 100dvh;
         align-items: center;
         justify-content: center;
-        gap: clamp(1.25rem, 4dvh, 2rem);
+        gap: 0;
         overflow: visible;
-        padding: clamp(1.5rem, 5dvh, 2.5rem) 1.25rem 1.5rem;
+        padding: 0;
       }
 
       .login-mobile-brand {
+        position: relative;
+        isolation: isolate;
         display: flex;
-        width: min(100%, 27rem);
+        width: 100vw;
         flex: 0 0 auto;
         flex-direction: column;
         align-items: center;
-        gap: 0.75rem;
+        gap: 0;
         text-align: center;
+        transform: translateY(-3rem);
+      }
+
+      .login-mobile-watermark {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        z-index: 0;
+        display: block;
+        width: calc(100vw - 30mm);
+        pointer-events: none;
+        user-select: none;
+        color: transparent;
+        background: linear-gradient(115deg, rgb(255 255 255 / 20%), rgb(255 255 255 / 4%) 48%, rgb(255 255 255 / 16%));
+        background-clip: text;
+        -webkit-background-clip: text;
+        -webkit-text-stroke: 1px rgb(255 255 255 / 27%);
+        filter: drop-shadow(0 4px 8px rgb(0 56 90 / 22%));
+        font-size: clamp(3.5rem, 30vw, 11rem);
+        font-weight: 700;
+        letter-spacing: -0.09em;
+        line-height: 0.72em;
+        text-align: left;
+        animation: login-mobile-watermark-drift 9s cubic-bezier(0.45, 0, 0.25, 1) infinite;
       }
 
       .login-mobile-brand h1 {
+        display: none;
         color: #fff;
-        font-size: clamp(1.8rem, 8vw, 2.15rem);
-        font-weight: 800;
-        letter-spacing: -0.045em;
+        font-size: 1.8rem;
+        font-weight: 750;
+        letter-spacing: 0.02em;
         line-height: 1;
-        text-shadow: 0 3px 14px rgb(0 24 48 / 38%);
       }
 
       .login-mobile-brand p {
+        display: none;
         margin-top: 0.35rem;
         color: rgb(255 255 255 / 82%);
-        font-size: 0.8rem;
+        font-size: 0.875rem;
         line-height: 1.25rem;
       }
 
       .login-mobile-brand-mark {
-        height: 3.75rem;
-        width: 3.75rem;
+        position: relative;
+        z-index: 1;
+        height: clamp(9rem, 32vw, 12rem);
+        width: min(100%, 20rem);
         flex: 0 0 auto;
-        border: 1px solid rgb(255 255 255 / 42%);
-        border-radius: 1.25rem;
-        background: rgb(255 255 255 / 12%);
-        box-shadow: 0 12px 30px rgb(0 24 48 / 20%);
+        border: 0;
+        border-radius: 0;
+        background: transparent;
       }
 
       .login-mobile-brand-mark img {
+        display: block;
+        width: clamp(12rem, 50vw, 20rem);
+        height: auto;
         filter: brightness(0) invert(1);
+      }
+
+      .login-mobile-brand-mark::before {
+        content: none;
       }
 
       .login-form-card {
         max-height: none;
+        width: 100%;
+        max-width: none;
         margin-top: 0;
         overflow: visible;
+        display: flex;
+        min-height: 100dvh;
+        flex-direction: column;
+        justify-content: center;
         border: 0;
         border-radius: 0;
         background: transparent;
-        padding: 0;
+        padding: clamp(1.4rem, 6dvh, 2.5rem) clamp(1.15rem, 6vw, 2rem);
         box-shadow: none;
       }
 
       .login-form-heading {
-        margin-bottom: 1.75rem;
+        margin-bottom: 1.5rem;
         border-bottom: 0;
         padding-bottom: 0;
-        text-align: left;
+        text-align: center;
       }
 
       .login-form-heading h2 {
-        display: block;
-        color: #fff;
-        font-size: 1.9rem;
+        display: none;
+        color: #7cf0d2;
+        font-size: 1.7rem;
         font-weight: 750;
         letter-spacing: -0.025em;
       }
 
       .login-heading-desktop {
-        display: none;
+        display: inline;
       }
 
       .login-heading-mobile {
-        display: inline;
+        display: none;
       }
 
       .login-form-heading p {
         display: block;
         margin-top: 0.5rem;
-        color: rgb(255 255 255 / 78%);
+        color: #83a4a2;
         font-size: 0.875rem;
-        font-weight: 400;
-        letter-spacing: 0;
+        font-weight: 600;
+        letter-spacing: 0.04em;
         line-height: 1.4;
       }
 
@@ -308,10 +361,18 @@
 
       .login-form-fields #loginBtn {
         max-width: none;
+        background: #00d9a1;
+        color: #fff;
+        color: #003f38;
+        box-shadow: 0 3px 8px rgb(0 63 56 / 20%);
+      }
+
+      .login-form-fields #loginBtn:hover {
+        background: #00c894;
       }
 
       .login-mobile-footer {
-        width: min(100%, 27rem);
+        width: 100%;
         color: rgb(255 255 255 / 68%);
         font-size: 0.75rem;
         text-align: center;
@@ -413,17 +474,17 @@
 
     @media (max-width: 1023px) and (max-height: 620px) {
       body {
-        padding: 0.375rem;
+        padding: 0;
       }
 
       .login-page,
       .login-form-section {
-        min-height: calc(100dvh - 0.75rem);
+        min-height: 100dvh;
       }
 
       .login-form-section {
         gap: 0.75rem;
-        padding: 0.75rem 1rem;
+        padding: 0;
       }
 
       .login-mobile-brand {
@@ -431,8 +492,16 @@
       }
 
       .login-mobile-brand-mark {
-        width: 2.75rem;
-        height: 2.75rem;
+        height: 5.5rem;
+        width: min(100%, 12rem);
+      }
+
+      .login-mobile-brand-mark img {
+        width: clamp(10rem, 40vw, 15rem);
+      }
+
+      .login-mobile-brand {
+        transform: translateY(-1.5rem);
       }
 
       .login-mobile-brand p,
@@ -446,6 +515,11 @@
 
       .login-form-heading {
         margin-bottom: 1rem;
+      }
+
+      .login-form-card {
+        min-height: 100dvh;
+        padding: 1rem 1.1rem;
       }
 
       .login-form-heading h2 {
@@ -522,17 +596,14 @@
     <section
       class="login-form-section absolute inset-0 z-10 flex h-full items-center justify-center overflow-y-auto px-4 py-4 sm:px-8 lg:relative lg:inset-auto lg:z-10 lg:h-dvh lg:px-8 lg:py-6 xl:px-12"
       aria-label="Form masuk">
-      <div class="login-mobile-brand flex-col items-center lg:hidden">
-        <span class="login-mobile-brand-mark flex items-center justify-center" aria-hidden="true">
-          <img src="{{ asset('assets/icon.svg') }}" alt="" class="h-9 w-9 object-contain">
-        </span>
-        <div>
-          <h1>InvenTrack</h1>
-          <p>Sistem inventaris jurusan</p>
-        </div>
-      </div>
       <div
         class="login-form-card relative z-10 max-h-full w-full max-w-[27rem] overflow-y-auto rounded-[1.6rem] border border-slate-100 bg-white px-5 py-6 shadow-[0_18px_60px_rgba(0,56,90,0.12)] sm:rounded-none sm:border-0 sm:bg-transparent sm:px-8 sm:py-7 sm:shadow-none sm:backdrop-blur-none lg:max-h-[calc(100dvh-3rem)]">
+        <div class="login-mobile-brand flex-col items-center lg:hidden">
+          <span class="login-mobile-watermark" aria-hidden="true">INVENT<br>TRACK</span>
+          <span class="login-mobile-brand-mark flex items-center justify-center" aria-hidden="true">
+            <img src="{{ asset('assets/icon.svg') }}" alt="" class="h-9 w-9 object-contain">
+          </span>
+        </div>
         <header class="login-form-heading mb-5 border-b border-[#d8e2e0] pb-4 text-center">
           <h2 class="text-[2.4rem] font-bold leading-none tracking-tight text-[#00385a] sm:text-[2.6rem]">
             <span class="login-heading-desktop">InvenTrack</span>
@@ -614,7 +685,8 @@
                       @if ($errors->has('service'))
                         <ul class="mt-3 space-y-2">
                           @foreach ($errors->get('service') as $error)
-                            <li class="rounded-xl border border-rose-100 bg-white/80 px-3 py-2 text-sm leading-5 text-rose-800">
+                            <li
+                              class="rounded-xl border border-rose-100 bg-white/80 px-3 py-2 text-sm leading-5 text-rose-800">
                               {{ $error }}
                             </li>
                           @endforeach
@@ -714,168 +786,176 @@
               aria-hidden="true"></iconify-icon>
           </button>
         </form>
+        <footer class="login-mobile-footer mt-5 lg:hidden">
+          © {{ date('Y') }} InvenTrack · Sistem Inventaris Jurusan
+        </footer>
       </div>
-      <footer class="login-mobile-footer lg:hidden">
-        © {{ date('Y') }} InvenTrack · Sistem Inventaris Jurusan
-      </footer>
     </section>
   </main>
 
   <script>
     (() => {
-    const togglePassword = document.getElementById('togglePassword');
-    const passwordInput = document.getElementById('password');
-    const eyeIcon = document.getElementById('eyeIcon');
+      const togglePassword = document.getElementById('togglePassword');
+      const passwordInput = document.getElementById('password');
+      const eyeIcon = document.getElementById('eyeIcon');
 
-    const updatePasswordToggleVisibility = () => {
-      const hasPassword = passwordInput.value.length > 0;
-      togglePassword.classList.toggle('hidden', !hasPassword);
+      const updatePasswordToggleVisibility = () => {
+        const hasPassword = passwordInput.value.length > 0;
+        togglePassword.classList.toggle('hidden', !hasPassword);
 
-      if (!hasPassword && passwordInput.type === 'text') {
-        passwordInput.type = 'password';
-        togglePassword.setAttribute('aria-label', 'Tampilkan password');
-        eyeIcon.setAttribute('icon', 'mdi:eye-outline');
-      }
-    };
+        if (!hasPassword && passwordInput.type === 'text') {
+          passwordInput.type = 'password';
+          togglePassword.setAttribute('aria-label', 'Tampilkan password');
+          eyeIcon.setAttribute('icon', 'mdi:eye-outline');
+        }
+      };
 
-    passwordInput.addEventListener('input', updatePasswordToggleVisibility);
-    passwordInput.addEventListener('change', updatePasswordToggleVisibility);
-    updatePasswordToggleVisibility();
+      passwordInput.addEventListener('input', updatePasswordToggleVisibility);
+      passwordInput.addEventListener('change', updatePasswordToggleVisibility);
+      updatePasswordToggleVisibility();
 
-    togglePassword.addEventListener('click', () => {
-      const isVisible = passwordInput.type === 'text';
-      passwordInput.type = isVisible ? 'password' : 'text';
-      togglePassword.setAttribute('aria-label', isVisible ? 'Tampilkan password' : 'Sembunyikan password');
-      eyeIcon.setAttribute('icon', isVisible ? 'mdi:eye-outline' : 'mdi:eye-off-outline');
-    });
+      togglePassword.addEventListener('click', () => {
+        const isVisible = passwordInput.type === 'text';
+        passwordInput.type = isVisible ? 'password' : 'text';
+        togglePassword.setAttribute('aria-label', isVisible ? 'Tampilkan password' : 'Sembunyikan password');
+        eyeIcon.setAttribute('icon', isVisible ? 'mdi:eye-outline' : 'mdi:eye-off-outline');
+      });
 
-    const loginForm = document.getElementById('loginForm');
-    const loginBtn = document.getElementById('loginBtn');
-    const loginFeedback = document.getElementById('loginFeedback');
-    const loginButtonText = loginBtn.querySelector('.btn-text');
-    const loginSpinner = document.getElementById('loginSpinner');
-    let loginTransitionStarted = false;
+      const loginForm = document.getElementById('loginForm');
+      const loginBtn = document.getElementById('loginBtn');
+      const loginFeedback = document.getElementById('loginFeedback');
+      const loginButtonText = loginBtn.querySelector('.btn-text');
+      const loginSpinner = document.getElementById('loginSpinner');
+      let loginTransitionStarted = false;
 
-    loginForm.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      if (loginTransitionStarted || loginBtn.disabled) return;
+      loginForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        if (loginTransitionStarted || loginBtn.disabled) return;
 
-      loginBtn.disabled = true;
-      loginBtn.setAttribute('aria-busy', 'true');
-      loginSpinner.classList.remove('hidden');
-      loginFeedback.textContent = '';
-      loginFeedback.classList.add('hidden');
-
-      try {
-        const response = await fetch(loginForm.action, {
-          method: 'POST',
-          headers: {
-            Accept: 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-          },
-          body: new FormData(loginForm),
-          credentials: 'same-origin',
-        });
-        let responseData;
+        loginBtn.disabled = true;
+        loginBtn.setAttribute('aria-busy', 'true');
+        loginSpinner.classList.remove('hidden');
+        loginFeedback.textContent = '';
+        loginFeedback.classList.add('hidden');
 
         try {
-          responseData = await response.json();
-        } catch {
-          throw new Error('Respons login tidak dapat diproses. Silakan coba lagi.');
-        }
+          const response = await fetch(loginForm.action, {
+            method: 'POST',
+            headers: {
+              Accept: 'application/json',
+              'X-Requested-With': 'XMLHttpRequest',
+            },
+            body: new FormData(loginForm),
+            credentials: 'same-origin',
+          });
+          let responseData;
 
-        if (!response.ok) {
-          const validationErrors = responseData.errors && typeof responseData.errors === 'object' ?
-            Object.values(responseData.errors).flat() : [];
-          const firstValidationError = validationErrors.find((message) => typeof message === 'string');
-
-          throw new Error(firstValidationError || responseData.message || 'Login gagal. Silakan coba lagi.');
-        }
-
-        if (typeof responseData.redirect_url !== 'string') {
-          throw new Error('Tujuan login tidak tersedia. Silakan coba lagi.');
-        }
-
-        const redirectUrl = new URL(responseData.redirect_url, window.location.origin);
-        if (redirectUrl.origin !== window.location.origin) {
-          throw new Error('Tujuan login tidak valid. Silakan coba lagi.');
-        }
-
-        const destinationPageRequest = fetch(redirectUrl.href, {
-          headers: { Accept: 'text/html' },
-          credentials: 'same-origin',
-          cache: 'no-store',
-        }).then(async (pageResponse) => {
-          const pageUrl = new URL(pageResponse.url, redirectUrl.href);
-          const contentType = pageResponse.headers.get('content-type') || '';
-          if (!pageResponse.ok || pageUrl.origin !== window.location.origin || !contentType.includes('text/html')) {
-            throw new Error('Halaman tujuan login tidak dapat dimuat.');
-          }
-
-          return { html: await pageResponse.text(), url: pageUrl.href };
-        });
-
-        const showDestinationPage = async () => {
           try {
-            const destinationPage = await destinationPageRequest;
-            window.history.replaceState(window.history.state, '', destinationPage.url);
-            document.open();
-            document.write(destinationPage.html);
-            document.close();
-          } catch (error) {
-            console.error('Unable to display the authenticated page without a full navigation.', error);
-            window.location.assign(redirectUrl.href);
+            responseData = await response.json();
+          } catch {
+            throw new Error('Respons login tidak dapat diproses. Silakan coba lagi.');
           }
-        };
 
-        loginTransitionStarted = true;
-        loginSpinner.classList.add('hidden');
-        loginBtn.setAttribute('aria-busy', 'false');
+          if (!response.ok) {
+            const validationErrors = responseData.errors && typeof responseData.errors === 'object' ?
+              Object.values(responseData.errors).flat() : [];
+            const firstValidationError = validationErrors.find((message) => typeof message === 'string');
 
-        const loginPage = document.querySelector('.login-page');
-        const submitTransition = document.querySelector('.login-door-transition--submit');
-        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            throw new Error(firstValidationError || responseData.message || 'Login gagal. Silakan coba lagi.');
+          }
 
-        if (!submitTransition || reducedMotion) {
-          await showDestinationPage();
-          return;
+          if (typeof responseData.redirect_url !== 'string') {
+            throw new Error('Tujuan login tidak tersedia. Silakan coba lagi.');
+          }
+
+          const redirectUrl = new URL(responseData.redirect_url, window.location.origin);
+          if (redirectUrl.origin !== window.location.origin) {
+            throw new Error('Tujuan login tidak valid. Silakan coba lagi.');
+          }
+
+          const destinationPageRequest = fetch(redirectUrl.href, {
+            headers: {
+              Accept: 'text/html'
+            },
+            credentials: 'same-origin',
+            cache: 'no-store',
+          }).then(async (pageResponse) => {
+            const pageUrl = new URL(pageResponse.url, redirectUrl.href);
+            const contentType = pageResponse.headers.get('content-type') || '';
+            if (!pageResponse.ok || pageUrl.origin !== window.location.origin || !contentType.includes(
+                'text/html')) {
+              throw new Error('Halaman tujuan login tidak dapat dimuat.');
+            }
+
+            return {
+              html: await pageResponse.text(),
+              url: pageUrl.href
+            };
+          });
+
+          const showDestinationPage = async () => {
+            try {
+              const destinationPage = await destinationPageRequest;
+              window.history.replaceState(window.history.state, '', destinationPage.url);
+              document.open();
+              document.write(destinationPage.html);
+              document.close();
+            } catch (error) {
+              console.error('Unable to display the authenticated page without a full navigation.', error);
+              window.location.assign(redirectUrl.href);
+            }
+          };
+
+          loginTransitionStarted = true;
+          loginSpinner.classList.add('hidden');
+          loginBtn.setAttribute('aria-busy', 'false');
+
+          const loginPage = document.querySelector('.login-page');
+          const submitTransition = document.querySelector('.login-door-transition--submit');
+          const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+          if (!submitTransition || reducedMotion) {
+            await showDestinationPage();
+            return;
+          }
+
+          loginPage?.setAttribute('inert', '');
+          loginPage?.classList.add('login-page--transitioning');
+          const leftDoor = submitTransition.querySelector('.login-door-panel--left');
+          submitTransition.classList.add('is-active');
+          submitTransition.removeAttribute('aria-hidden');
+
+          let redirected = false;
+          const redirectAfterOpening = () => {
+            if (redirected) return;
+            redirected = true;
+            showDestinationPage();
+          };
+
+          leftDoor?.addEventListener('animationend', (animationEvent) => {
+            if (animationEvent.target === leftDoor && animationEvent.animationName ===
+              'login-door-open-left') {
+              redirectAfterOpening();
+            }
+          }, {
+            once: true
+          });
+
+          window.setTimeout(redirectAfterOpening, 1000);
+        } catch (error) {
+          loginBtn.disabled = false;
+          loginBtn.setAttribute('aria-busy', 'false');
+          loginButtonText.textContent = 'Masuk';
+          loginSpinner.classList.add('hidden');
+          loginFeedback.textContent = error instanceof TypeError ?
+            'Koneksi ke server terputus. Periksa jaringan, lalu coba lagi.' :
+            error instanceof Error && error.message ===
+            'Layanan login sedang tidak tersedia. Silakan coba lagi nanti.' ?
+            error.message : 'Login gagal. Silakan coba lagi.';
+          loginFeedback.classList.remove('hidden');
+          loginFeedback.focus();
         }
-
-        loginPage?.setAttribute('inert', '');
-        loginPage?.classList.add('login-page--transitioning');
-        const leftDoor = submitTransition.querySelector('.login-door-panel--left');
-        submitTransition.classList.add('is-active');
-        submitTransition.removeAttribute('aria-hidden');
-
-        let redirected = false;
-        const redirectAfterOpening = () => {
-          if (redirected) return;
-          redirected = true;
-          showDestinationPage();
-        };
-
-        leftDoor?.addEventListener('animationend', (animationEvent) => {
-          if (animationEvent.target === leftDoor && animationEvent.animationName === 'login-door-open-left') {
-            redirectAfterOpening();
-          }
-        }, {
-          once: true
-        });
-
-        window.setTimeout(redirectAfterOpening, 1000);
-      } catch (error) {
-        loginBtn.disabled = false;
-        loginBtn.setAttribute('aria-busy', 'false');
-        loginButtonText.textContent = 'Masuk';
-        loginSpinner.classList.add('hidden');
-        loginFeedback.textContent = error instanceof TypeError ?
-          'Koneksi ke server terputus. Periksa jaringan, lalu coba lagi.' :
-          error instanceof Error && error.message === 'Layanan login sedang tidak tersedia. Silakan coba lagi nanti.' ?
-          error.message : 'Login gagal. Silakan coba lagi.';
-        loginFeedback.classList.remove('hidden');
-        loginFeedback.focus();
-      }
-    });
+      });
     })();
   </script>
 </body>
