@@ -1004,7 +1004,7 @@ class ManageBarang extends Controller
         );
         $importedItems = [];
         $existingBarangNames = [];
-        $existingItems = Barang::withTrashed()
+        $existingItems = Barang::query()
             ->with([
                 'kategori' => fn ($query) => $query->withTrashed(),
                 'lokasiBarangs' => fn ($query) => $query->with([
@@ -1299,7 +1299,7 @@ class ManageBarang extends Controller
                     $rowErrors[] = $rowErrorContext + [
                         'code' => 'duplicate_name',
                         'column' => 'NAMA BARANG',
-                        'message' => 'Nama barang sudah digunakan, termasuk oleh barang yang telah dihapus.',
+                        'message' => 'Nama barang sudah digunakan oleh barang yang masih aktif.',
                     ];
 
                     continue;
@@ -1879,14 +1879,9 @@ class ManageBarang extends Controller
 
     private function deleteStoredImage(string $imageReference): void
     {
-        $path = $imageReference;
+        $path = $this->localBarangImagePath($imageReference);
 
-        // Strip legacy supabase prefix if present in old data
-        if (str_starts_with($path, Barang::SUPABASE_IMAGE_PATH_PREFIX)) {
-            $path = substr($path, strlen(Barang::SUPABASE_IMAGE_PATH_PREFIX));
-        }
-
-        if (preg_match('/\Abarang_img\/[A-Za-z0-9._-]+\.(?:jpe?g|png|webp)\z/i', $path) !== 1) {
+        if ($path === null) {
             throw new \RuntimeException('Referensi gambar barang tidak valid.');
         }
 
@@ -1894,6 +1889,20 @@ class ManageBarang extends Controller
         if ($storage->exists($path) && ! $storage->delete($path)) {
             throw new \RuntimeException('Gambar barang lama gagal dihapus dari penyimpanan.');
         }
+    }
+
+    private function localBarangImagePath(string $imageReference): ?string
+    {
+        $path = $imageReference;
+
+        if (str_starts_with($path, Barang::SUPABASE_IMAGE_PATH_PREFIX)) {
+            $path = substr($path, strlen(Barang::SUPABASE_IMAGE_PATH_PREFIX));
+        }
+
+        // ASVS 5.3.2: Restrict deletion to generated image paths on the public disk.
+        return preg_match('/\Abarang_img\/[A-Za-z0-9._-]+\.(?:jpe?g|png|webp)\z/i', $path) === 1
+            ? $path
+            : null;
     }
 
     public function update(UpdateRequest $request, Barang $barang): RedirectResponse|JsonResponse
@@ -2332,8 +2341,9 @@ class ManageBarang extends Controller
     public function destroy(Request $request, Barang $barang): RedirectResponse|JsonResponse
     {
         $barangName = $barang->nama_barang;
+        $imagePath = null;
 
-        $errorMessage = DB::transaction(function () use ($barang): ?string {
+        $errorMessage = DB::transaction(function () use ($barang, &$imagePath): ?string {
             $lockedBarang = Barang::query()
                 ->whereKey($barang->getKey())
                 ->lockForUpdate()
@@ -2347,6 +2357,7 @@ class ManageBarang extends Controller
                 return "Barang {$lockedBarang->nama_barang} tidak dapat dihapus karena masih digunakan di ruangan.";
             }
 
+            $imagePath = $lockedBarang->image_path;
             $lockedBarang->delete();
 
             return null;
@@ -2359,6 +2370,13 @@ class ManageBarang extends Controller
 
             return redirect()->route('admin.barang')
                 ->with('error', $errorMessage);
+        }
+
+        if (is_string($imagePath)) {
+            $localImagePath = $this->localBarangImagePath($imagePath);
+            if ($localImagePath !== null) {
+                $this->deleteStoredImage($localImagePath);
+            }
         }
 
         if ($request->expectsJson()) {

@@ -56,6 +56,7 @@
           ['route' => 'admin.peminjaman', 'icon' => 'ic:baseline-manage-history', 'label' => 'Peminjaman'],
           ['route' => 'admin.akun.index', 'icon' => 'bi:person-fill', 'label' => 'Akun & Hak Akses'],
           ['route' => 'admin.log_import', 'icon' => 'clarity:note-solid', 'label' => 'Log Import'],
+          // ['route' => 'admin.geo-location.index', 'icon' => 'mdi:map-marker-radius', 'label' => 'Lokasi Admin'],
       ];
 
       $currentUser = auth()->user();

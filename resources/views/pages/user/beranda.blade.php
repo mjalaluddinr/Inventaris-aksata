@@ -139,6 +139,20 @@
         }
       }
 
+      @media (max-width: 639px) and (hover: none) {
+        .home-stat-card:active {
+          transform: translateY(-2px);
+          border-top-color: #00e39a;
+          background-color: #00a98f;
+          color: #ffffff;
+          box-shadow: 0 12px 28px rgb(0 111 98 / 24%);
+        }
+
+        .home-stat-card:active iconify-icon {
+          color: #00e39a;
+        }
+      }
+
       .home-popular-list {
         scrollbar-width: none;
         -webkit-overflow-scrolling: touch;
@@ -409,10 +423,10 @@
             class="mb-8 text-center text-[clamp(1.25rem,2.2vw,1.5rem)] font-bold text-[#134b41]">Sering dipinjam</h2>
             <div class="relative">
               <div x-ref="popularItems"
-                class="home-popular-list flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto px-0.5 pb-3">
+                class="home-popular-list grid grid-cols-2 items-stretch gap-3 px-0.5 pb-3 lg:flex lg:snap-x lg:snap-mandatory lg:overflow-x-auto">
                 @foreach ($featuredItems as $item)
                   <article
-                    class="user-card-enter home-scroll-reveal home-card-interaction group relative flex h-full min-h-[clamp(22rem,28vw,24rem)] min-w-0 basis-[min(82vw,19.5rem)] shrink-0 snap-start flex-col overflow-hidden rounded-xl border border-[#c7e4dc] border-t-[5px] border-t-[#00b19c] bg-white shadow-[0_2px_4px_rgba(20,55,48,0.14)] lg:basis-[calc((100%-2.25rem)/4)]"
+                    class="user-card-enter home-scroll-reveal home-card-interaction group relative flex h-full min-h-[clamp(22rem,28vw,24rem)] min-w-0 flex-col overflow-hidden rounded-xl border border-[#c7e4dc] border-t-[5px] border-t-[#00b19c] bg-white shadow-[0_2px_4px_rgba(20,55,48,0.14)] lg:basis-[calc((100%-2.25rem)/4)] lg:shrink-0 lg:snap-start"
                     data-stock-card="{{ $item->barang_id }}" data-stock-available="{{ (int) $item->stok_tersedia }}"
                     data-stock-total="{{ (int) $item->stok_total }}"
                     style="--home-card-delay: {{ min($loop->index * 40, 160) }}ms">
@@ -443,19 +457,19 @@
                       @endif
                     </div>
                     <div class="pointer-events-none relative z-30 flex flex-1 flex-col p-3.5">
-                      <div class="flex items-center justify-between gap-2">
+                      <div class="flex min-w-0 items-center justify-between gap-2">
                         <span
-                          class="max-w-[65%] truncate rounded-full bg-slate-100 px-2 py-1 text-[10px] font-medium text-slate-700">{{ $item->kategori?->nama_kategori ?? 'Tanpa kategori' }}</span>
+                          class="min-w-0 flex-1 truncate rounded-full bg-slate-100 px-2 py-1 text-[10px] font-medium text-slate-700">{{ $item->kategori?->nama_kategori ?? 'Tanpa kategori' }}</span>
                         <span data-stock-label
-                          class="rounded-full px-2.5 py-1 text-[10px] font-semibold {{ $item->stok_tersedia > 0 ? 'bg-[#d5f7ec] text-[#16745e]' : 'bg-amber-100 text-amber-800' }}">{{ $item->stok_tersedia > 0 ? 'Tersedia' : 'Tidak tersedia' }}</span>
+                          class="shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold {{ $item->stok_tersedia > 10 ? 'bg-[#d5f7ec] text-[#16745e]' : ($item->stok_tersedia > 0 ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800') }}">{{ $item->stok_tersedia > 10 ? 'Tersedia' : ($item->stok_tersedia > 0 ? 'Terbatas' : 'Tidak tersedia') }}</span>
                       </div>
-                      <h3 class="mt-2 truncate text-lg font-bold text-slate-900" title="{{ $item->nama_barang }}">
+                      <h3 class="mt-2 line-clamp-2 text-base font-bold text-slate-900 sm:text-lg" title="{{ $item->nama_barang }}">
                         {{ $item->nama_barang }}</h3>
-                      <p class="mt-2 truncate text-base text-slate-600">
+                      <p class="mt-2 line-clamp-2 text-sm text-slate-600 sm:text-base">
                         {{ $item->spesifikasi ?: $item->satuan . ' / ' . $item->kondisi }}</p>
-                      <p class="mt-2 flex items-baseline gap-1.5"><strong data-stock-count
-                          class="text-base font-extrabold text-[#006f62]">{{ number_format($item->stok_tersedia) }}</strong><span
-                          class="text-base text-slate-500">/ {{ number_format($item->stok_total) }}
+                      <p class="mt-2 flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5"><strong data-stock-count
+                          class="text-sm font-extrabold text-[#006f62] sm:text-base">{{ number_format($item->stok_tersedia) }}</strong><span
+                          class="text-xs text-slate-500 sm:text-sm">/ {{ number_format($item->stok_total) }}
                           {{ $item->satuan }}
                           tersedia</span></p>
                       <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100" role="progressbar"
@@ -466,16 +480,16 @@
                           style="width: {{ min(100, (int) round(($item->stok_tersedia / max($item->stok_total, 1)) * 100)) }}%"></span>
                       </div>
                       {{-- ASVS V1.2.3: @js safely serializes database values into Alpine expressions. --}}
-                      <div class="mt-auto flex items-center justify-between gap-3 pt-3 max-[419px]:flex-col max-[419px]:items-stretch">
+                      <div class="mt-auto flex flex-col items-stretch gap-2 pt-3 2xl:flex-row 2xl:items-center 2xl:gap-3">
                         <button type="button" data-stock-action
                           data-stock-available="{{ (int) $item->stok_tersedia }}"
                           @click="addToCart({ id: @js($item->barang_id), name: @js($item->nama_barang), stock: Number($el.dataset.stockAvailable), category: @js($item->kategori?->nama_kategori ?? 'Tanpa kategori') })"
-                          class="home-pressable pointer-events-auto inline-flex min-h-11 w-[43%] flex-none items-center justify-center rounded-lg bg-[#00d69f] px-2.5 py-1.5 text-xs font-bold leading-tight text-[#003f38] transition hover:bg-[#36e9b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008b7a] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 max-[419px]:w-full sm:min-h-10 sm:text-sm">+
+                          class="home-pressable pointer-events-auto inline-flex min-h-11 w-full flex-none items-center justify-center rounded-lg bg-[#00d69f] px-2.5 py-1.5 text-xs font-bold leading-tight text-[#003f38] transition hover:bg-[#36e9b3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008b7a] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm 2xl:w-[43%]">+
                           Keranjang</button>
                         <button type="button" data-stock-action
                           data-stock-available="{{ (int) $item->stok_tersedia }}"
                           @click="openLoanModal({ id: @js($item->barang_id), name: @js($item->nama_barang), stock: Number($el.dataset.stockAvailable), category: @js($item->kategori?->nama_kategori ?? 'Tanpa kategori') })"
-                          class="home-pressable pointer-events-auto min-h-11 min-w-0 flex-1 rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-semibold leading-tight text-slate-800 transition hover:border-[#00a88f] hover:text-[#007f70] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008b7a] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 max-[419px]:flex-none max-[419px]:w-full sm:min-h-10 sm:text-sm">Pinjam
+                          class="home-pressable pointer-events-auto min-h-11 w-full flex-none rounded-lg border border-slate-300 px-2 py-1.5 text-xs font-semibold leading-tight text-slate-800 transition hover:border-[#00a88f] hover:text-[#007f70] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008b7a] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm 2xl:w-auto 2xl:flex-1">Pinjam
                           Sekarang</button>
                       </div>
                     </div>

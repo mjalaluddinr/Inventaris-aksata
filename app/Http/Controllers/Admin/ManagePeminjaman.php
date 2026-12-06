@@ -47,11 +47,16 @@ class ManagePeminjaman extends Controller
             'month' => ['nullable', 'integer', 'between:1,12'],
             // ASVS 2.2.1: Accept only a well-formed loan ID for pending-modal focus.
             'confirm' => ['nullable', 'uuid'],
+            // ASVS 2.2.1: Accept only a well-formed loan ID for return-modal focus.
+            'return' => ['nullable', 'uuid'],
+            'search' => ['nullable', 'string', 'max:100'],
             // ASVS 2.2.1: Restrict AJAX responses to known server-rendered fragments.
             'fragment' => ['nullable', Rule::in(['loan-list', 'loan-report'])],
         ]);
         $activeTab = $filters['tab'] ?? 'pending';
         $confirmId = $filters['confirm'] ?? null;
+        $returnId = $filters['return'] ?? null;
+        $search = trim($filters['search'] ?? '');
         $year = (int) ($filters['year'] ?? ($reportYears[0] ?? now()->year));
         $month = (int) ($filters['month'] ?? now()->month);
 
@@ -73,6 +78,12 @@ class ManagePeminjaman extends Controller
         if ($activeTab === 'pending' && $confirmId !== null) {
             $loanQuery->whereKey($confirmId);
         }
+        if ($activeTab === 'borrowed' && $returnId !== null) {
+            $loanQuery->whereKey($returnId);
+        }
+        if ($search !== '') {
+            $this->applyLoanSearch($loanQuery, $search);
+        }
 
         $peminjamans = $loanQuery
             ->with($loanRelations)
@@ -90,6 +101,8 @@ class ManagePeminjaman extends Controller
             'month',
             'peminjamans',
             'reportYears',
+            'returnId',
+            'search',
             'weeklyLoans',
             'year',
         ))->with('isPrintPreview', false);
@@ -196,7 +209,7 @@ class ManagePeminjaman extends Controller
         abort_unless($admin instanceof User, 403);
 
         $code = $request->validated('code');
-        $loanId = DB::transaction(function () use ($code): string {
+        $scanResult = DB::transaction(function () use ($code): array {
             $loan = Peminjaman::query()
                 ->where('kode_peminjaman', $code)
                 ->lockForUpdate()
@@ -209,19 +222,42 @@ class ManagePeminjaman extends Controller
             }
 
             $details = $this->lockLoanDetails($loan);
-            $this->ensureLoanCanBeConfirmed($loan, $details);
+            if ($details->every(static fn (DetailPeminjaman $detail): bool => $detail->status === 'pending')) {
+                $this->ensureLoanCanBeConfirmed($loan, $details);
 
-            return $loan->peminjaman_id;
+                return [
+                    'loan_id' => $loan->peminjaman_id,
+                    'tab' => 'pending',
+                ];
+            }
+            if ($details->every(static fn (DetailPeminjaman $detail): bool => $detail->status === 'dipinjam')) {
+                $this->ensureLoanHasStatus($loan, $details, 'dipinjam');
+
+                return [
+                    'loan_id' => $loan->peminjaman_id,
+                    'tab' => 'borrowed',
+                ];
+            }
+
+            throw ValidationException::withMessages([
+                'code' => 'QR tidak valid atau pengajuan sudah diproses.',
+            ]);
         }, 3);
 
-        session()->flash('success', 'QR berhasil dipindai. Silakan pilih lokasi pengambilan barang.');
+        $loanId = $scanResult['loan_id'];
+        $tab = $scanResult['tab'];
+        $focusParameter = $tab === 'pending' ? 'confirm' : 'return';
+        $message = $tab === 'pending'
+            ? 'QR berhasil dipindai. Silakan pilih lokasi pengambilan barang.'
+            : 'QR berhasil dipindai. Silakan proses pengembalian barang.';
+        session()->flash('success', $message);
 
         return response()->json([
-            'message' => 'QR berhasil dipindai. Silakan pilih lokasi pengambilan barang.',
+            'message' => $message,
             'loan_id' => $loanId,
             'redirect_url' => route('admin.peminjaman', [
-                'tab' => 'pending',
-                'confirm' => $loanId,
+                'tab' => $tab,
+                $focusParameter => $loanId,
             ], false),
         ]);
     }
@@ -963,5 +999,65 @@ class ManagePeminjaman extends Controller
                 ->whereDoesntHave('detailPeminjamans', static fn (Builder $details) => $details->whereIn('status', ['pending', 'dipinjam']))
                 ->whereHas('detailPeminjamans'),
         };
+    }
+
+    private function applyLoanSearch(Builder $query, string $search): void
+    {
+        $searchPattern = '%'.$search.'%';
+        $searchParts = preg_split('/\s+/', $search, -1, PREG_SPLIT_NO_EMPTY) ?: [$search];
+
+        $query->where(function (Builder $matches) use ($search, $searchParts, $searchPattern): void {
+            $matches
+                ->where('kode_peminjaman', 'like', $searchPattern)
+                ->orWhere('jenis_peminjaman', 'like', $searchPattern)
+                ->orWhere('keperluan', 'like', $searchPattern)
+                ->orWhere('catatan', 'like', $searchPattern)
+                ->orWhereHas('akun', function (Builder $account) use ($searchParts, $searchPattern): void {
+                    $account->where(function (Builder $accountMatches) use ($searchParts, $searchPattern): void {
+                        $accountMatches
+                            ->where('username', 'like', $searchPattern)
+                            ->orWhere(function (Builder $nameMatches) use ($searchParts): void {
+                                foreach ($searchParts as $part) {
+                                    $partPattern = '%'.$part.'%';
+                                    $nameMatches->where(function (Builder $namePart) use ($partPattern): void {
+                                        $namePart
+                                            ->where('first_name', 'like', $partPattern)
+                                            ->orWhere('last_name', 'like', $partPattern);
+                                    });
+                                }
+                            });
+                    });
+                })
+                ->orWhereHas('detailPeminjamans', function (Builder $details) use ($search, $searchPattern): void {
+                    $details
+                        ->where('status', 'like', $searchPattern)
+                        ->orWhere('kondisi_kembali', 'like', $searchPattern)
+                        ->orWhere('catatan_kembali', 'like', $searchPattern)
+                        ->orWhereHas('barang', function (Builder $barang) use ($searchPattern): void {
+                            $barang
+                                ->where('nama_barang', 'like', $searchPattern)
+                                ->orWhere('kode_barang', 'like', $searchPattern)
+                                ->orWhere('satuan', 'like', $searchPattern)
+                                ->orWhere('spesifikasi', 'like', $searchPattern)
+                                ->orWhereHas('kategori', fn (Builder $kategori) => $kategori
+                                    ->where('nama_kategori', 'like', $searchPattern));
+                        });
+
+                    if (ctype_digit($search)) {
+                        $details
+                            ->orWhere('jumlah_pinjam', (int) $search)
+                            ->orWhere('jumlah_kembali', (int) $search);
+                    }
+                });
+
+            if (preg_match('/\A\d{4}-\d{2}-\d{2}\z/', $search) === 1) {
+                $matches
+                    ->orWhereDate('tanggal_pengajuan', $search)
+                    ->orWhereDate('tanggal_pinjam', $search)
+                    ->orWhereDate('tanggal_rencana_kembali', $search)
+                    ->orWhereHas('detailPeminjamans', fn (Builder $details) => $details
+                        ->whereDate('tanggal_kembali', $search));
+            }
+        });
     }
 }

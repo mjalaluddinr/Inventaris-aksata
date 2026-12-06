@@ -21,6 +21,7 @@ class EnsureUserHasPermission
             'loans.process' => $user?->canProcessLoans() ?? false,
             'accounts.manage' => $user?->canManageLaboranAccounts() ?? false,
             'accounts.manage-all' => $user?->canManageAllAccounts() ?? false,
+            // 'geo-location.manage' => $user?->role === 'admin',
             default => throw new InvalidArgumentException("Unknown permission [{$permission}]."),
         };
 

@@ -7,6 +7,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#00b19c">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
   <link rel="icon" type="image/svg+xml" href="{{ asset('assets/icon.svg') }}">
   <title>{{ $title }}</title>
   @fonts('poppins')
@@ -719,17 +720,22 @@
           const stockProgress = card.querySelector('[data-stock-progress]');
           const stockFill = card.querySelector('[data-stock-fill]');
           const isAvailable = stock > 0;
+          const isLimitedStock = isAvailable && stock <= 10;
+          const isRegularStock = stock > 10;
+          const isUnavailable = !isAvailable;
 
           card.dataset.stockAvailable = String(stock);
           if (stockCount) {
             stockCount.textContent = new Intl.NumberFormat('id-ID').format(stock);
           }
           if (stockLabel) {
-            stockLabel.textContent = isAvailable ? 'Tersedia' : 'Tidak tersedia';
-            stockLabel.classList.toggle('bg-[#d5f7ec]', isAvailable);
-            stockLabel.classList.toggle('text-[#16745e]', isAvailable);
-            stockLabel.classList.toggle('bg-amber-100', !isAvailable);
-            stockLabel.classList.toggle('text-amber-800', !isAvailable);
+            stockLabel.textContent = !isAvailable ? 'Tidak tersedia' : (isRegularStock ? 'Tersedia' : 'Terbatas');
+            stockLabel.classList.toggle('bg-[#d5f7ec]', isRegularStock);
+            stockLabel.classList.toggle('text-[#16745e]', isRegularStock);
+            stockLabel.classList.toggle('bg-amber-100', isLimitedStock);
+            stockLabel.classList.toggle('text-amber-800', isLimitedStock);
+            stockLabel.classList.toggle('bg-red-100', isUnavailable);
+            stockLabel.classList.toggle('text-red-800', isUnavailable);
           }
           if (stockProgress) {
             stockProgress.setAttribute('aria-valuenow', String(stock));

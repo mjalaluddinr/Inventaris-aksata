@@ -167,17 +167,19 @@
                 @endif
                 <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-slate-100 bg-[#fbfefd] px-4 py-3 sm:px-5">
                   <p class="min-w-0 text-[10px] text-slate-500"><span class="font-semibold text-slate-600">Keperluan:</span> {{ $loan->keperluan ?: '—' }}</p>
-                  @if ($loanStatus === 'pending')
+                  @if (in_array($loanStatus, ['pending', 'dipinjam'], true))
                     <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
                       <button type="button" @click="qrOpen = true" :aria-expanded="qrOpen.toString()"
                         class="rounded-md bg-[#00c99c] px-3 py-1.5 text-[10px] font-semibold text-[#004c43] transition hover:bg-[#00b68d] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008b7a] focus-visible:ring-offset-2">
                         Tampilkan QR
                       </button>
-                      <button type="button" @click="cancellationOpen = true" class="rounded-md border border-amber-300 px-3 py-1.5 text-[10px] font-semibold text-amber-800 transition hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2">Batalkan Peminjaman</button>
+                      @if ($loanStatus === 'pending')
+                        <button type="button" @click="cancellationOpen = true" class="rounded-md border border-amber-300 px-3 py-1.5 text-[10px] font-semibold text-amber-800 transition hover:bg-amber-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-500 focus-visible:ring-offset-2">Batalkan Peminjaman</button>
+                      @endif
                     </div>
                   @endif
                 </div>
-                @if ($loanStatus === 'pending')
+                @if (in_array($loanStatus, ['pending', 'dipinjam'], true))
                   <template x-teleport="body">
                     <div x-cloak x-show="qrOpen" x-transition.opacity @click.self="qrOpen = false" class="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-slate-950/50 p-4 sm:p-6" role="presentation">
                       <section x-show="qrOpen" x-transition class="my-auto max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-2xl border border-[#d1e6e1] bg-white shadow-[0_24px_80px_rgba(2,25,41,0.35)]" role="dialog" aria-modal="true" aria-labelledby="loan-qr-title-{{ $loan->peminjaman_id }}">
@@ -197,7 +199,13 @@
                               <p class="text-sm font-semibold text-slate-900">{{ $detail->barang?->nama_barang ?? 'Barang tidak tersedia' }} × {{ $detail->jumlah_pinjam }}</p>
                             @endforeach
                           </div>
-                          <p class="mt-4 w-fit max-w-full rounded-full bg-sky-100 px-4 py-2.5 text-[11px] font-semibold leading-relaxed text-sky-900">Tunjukkan QR ini ke Admin/Laboran untuk dipindai.</p>
+                          <p class="mt-4 w-fit max-w-full rounded-full bg-sky-100 px-4 py-2.5 text-[11px] font-semibold leading-relaxed text-sky-900">
+                            @if ($loanStatus === 'dipinjam')
+                              Tunjukkan QR ini ke Admin/Laboran untuk memproses pengembalian barang.
+                            @else
+                              Tunjukkan QR ini ke Admin/Laboran untuk konfirmasi peminjaman.
+                            @endif
+                          </p>
                           <button type="button" @click="qrOpen = false" class="mt-4 self-end rounded-lg border border-[#92d9cd] px-4 py-2 text-xs font-semibold text-[#007f70] transition hover:bg-[#e6f8f3] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#008b7a]">Tutup</button>
                         </div>
                       </section>

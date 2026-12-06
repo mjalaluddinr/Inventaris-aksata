@@ -24,6 +24,10 @@
           'description' => 'Kelola akun, peran, dan status akses pengguna.',
       ],
       'admin.log_import' => ['title' => 'Log Import', 'description' => 'Lihat riwayat import data inventaris.'],
+      // 'admin.geo-location.index' => [
+      //     'title' => 'Pengaturan Lokasi',
+      //     'description' => 'Tentukan titik pusat area akses aplikasi.',
+      // ],
   ];
   $routeHeader = $routeHeaders[request()->route()?->getName()] ?? ['title' => 'Dashboard', 'description' => ''];
   $title = $title === 'Dashboard' ? $routeHeader['title'] : $title;
@@ -47,6 +51,7 @@
       'akun' => 'Akun',
       'log-import' => 'Log Import',
       'detail-notifications' => 'Detail Notifications',
+      // 'geo-location' => 'Pengaturan Lokasi',
   ];
   $roomDetail = request()->routeIs('admin.ruangan.show') ? request()->route('ruangan') : null;
 @endphp

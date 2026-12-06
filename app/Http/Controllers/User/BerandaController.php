@@ -91,7 +91,7 @@ class BerandaController extends Controller
             ->where('barang_id', '!=', $barang->getKey())
             ->orderByDesc('detail_peminjamans_count')
             ->orderBy('nama_barang')
-            ->limit(3)
+            ->limit(10)
             ->get();
 
         return view('pages.user.detail-barang', compact('barang', 'relatedProducts'));

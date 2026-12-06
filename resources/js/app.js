@@ -2,6 +2,7 @@ import Alpine from 'alpinejs';
 import 'iconify-icon';
 import { addCollection, setCustomIconLoader } from 'iconify-icon';
 import mdiIcons from './icons/mdi.json';
+// import { initializeGeoLocation } from './geo-location';
 
 let qrDecoderPromise = null;
 let qrCodeModulePromise = null;
@@ -519,6 +520,34 @@ Alpine.data('loanQrScanner', () => ({
 
         this.loadLoanList(window.location.href, { silent: true });
     },
+    searchLoanList(event) {
+        const target = event.target;
+        const form = target instanceof HTMLFormElement ? target : target?.form;
+        if (!(form instanceof HTMLFormElement)) {
+            return;
+        }
+
+        const requestUrl = new URL(form.action, window.location.href);
+        requestUrl.search = window.location.search;
+        for (const [name, value] of new FormData(form)) {
+            if (typeof value !== 'string') {
+                continue;
+            }
+
+            const normalizedValue = name === 'search' ? value.trim() : value;
+            if (normalizedValue === '') {
+                requestUrl.searchParams.delete(name);
+            } else {
+                requestUrl.searchParams.set(name, normalizedValue);
+            }
+        }
+        requestUrl.searchParams.delete('page');
+        requestUrl.searchParams.delete('confirm');
+        requestUrl.searchParams.delete('return');
+        requestUrl.searchParams.delete('fragment');
+
+        this.loadLoanList(requestUrl.href);
+    },
     loanListSignature(markup) {
         const content = document.createElement('div');
         content.innerHTML = markup;
@@ -586,7 +615,31 @@ Alpine.data('loanQrScanner', () => ({
 
             const markup = await response.text();
             if (this.loanListSignature(this.$refs.loanList.innerHTML) !== this.loanListSignature(markup)) {
+                const searchInput = this.$refs.loanSearchInput;
+                const searchState = searchInput instanceof HTMLInputElement
+                    ? {
+                        value: searchInput.value,
+                        selectionStart: searchInput.selectionStart,
+                        selectionEnd: searchInput.selectionEnd,
+                        selectionDirection: searchInput.selectionDirection,
+                        hasFocus: document.activeElement === searchInput,
+                    }
+                    : null;
                 this.$refs.loanList.innerHTML = markup;
+                const updatedSearchInput = this.$refs.loanList.querySelector('[data-loan-search]');
+                if (searchState && updatedSearchInput instanceof HTMLInputElement) {
+                    updatedSearchInput.value = searchState.value;
+                    if (searchState.hasFocus) {
+                        updatedSearchInput.focus({ preventScroll: true });
+                        if (searchState.selectionStart !== null && searchState.selectionEnd !== null) {
+                            updatedSearchInput.setSelectionRange(
+                                searchState.selectionStart,
+                                searchState.selectionEnd,
+                                searchState.selectionDirection || 'none',
+                            );
+                        }
+                    }
+                }
             }
             if (requestUrl.href !== window.location.href) {
                 window.history.replaceState({}, '', requestUrl);
@@ -611,6 +664,10 @@ Alpine.data('loanQrScanner', () => ({
         const requestUrl = new URL(select.form.action, window.location.href);
         if (requestUrl.origin !== window.location.origin || requestUrl.pathname !== window.location.pathname) {
             return;
+        }
+        const currentSearch = new URL(window.location.href).searchParams.get('search');
+        if (currentSearch) {
+            requestUrl.searchParams.set('search', currentSearch);
         }
         for (const [name, value] of new FormData(select.form)) {
             if (typeof value === 'string') {
@@ -782,6 +839,7 @@ Alpine.data('loanQrScanner', () => ({
             window.showToast(result.message, 'success');
             const listUrl = new URL(window.location.href);
             listUrl.searchParams.delete('confirm');
+            listUrl.searchParams.delete('return');
             window.history.replaceState({}, '', listUrl);
             await this.loadLoanList(listUrl.href);
         } catch (error) {
@@ -977,7 +1035,7 @@ Alpine.data('loanQrScanner', () => ({
                     || payload.errors?.peminjaman?.[0]
                     || (response.status === 404
                         ? 'Layanan pemindaian tidak ditemukan. Muat ulang halaman admin lalu coba lagi.'
-                        : 'QR tidak dapat diproses. Pastikan QR berasal dari pengajuan yang menunggu konfirmasi.');
+                            : 'QR tidak dapat diproses. Pastikan QR berasal dari peminjaman yang menunggu konfirmasi atau masih dipinjam.');
                 return;
             }
 
@@ -993,11 +1051,16 @@ Alpine.data('loanQrScanner', () => ({
             const destinationPathname = scanPathname.replace(/\/scan$/, '');
             // ASVS 1.2.2: constrain server-provided redirects to the expected same-origin loan page.
             const destination = new URL(payload.redirect_url, scanEndpoint.origin);
+            const isPendingDestination = destination.searchParams.get('tab') === 'pending'
+                && destination.searchParams.get('confirm') === payload.loan_id
+                && !destination.searchParams.has('return');
+            const isBorrowedDestination = destination.searchParams.get('tab') === 'borrowed'
+                && destination.searchParams.get('return') === payload.loan_id
+                && !destination.searchParams.has('confirm');
             if (
                 destination.origin !== scanEndpoint.origin
                 || destination.pathname !== destinationPathname
-                || destination.searchParams.get('tab') !== 'pending'
-                || destination.searchParams.get('confirm') !== payload.loan_id
+                || (!isPendingDestination && !isBorrowedDestination)
             ) {
                 this.scannerMessage = 'Halaman pemindaian peminjaman tidak valid. Muat ulang halaman admin.';
                 return;
@@ -1688,6 +1751,7 @@ Alpine.start();
 updateAdminFieldIndicators();
 initAdminAjaxNavigation();
 initUserAjaxNavigation();
+// initializeGeoLocation();
 
 const renderLoanQr = async (element) => {
     if (element.dataset.loanQrRendered === 'true') {

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\DashboardController;
+// use App\Http\Controllers\Admin\GeoLocationController;
 use App\Http\Controllers\Admin\ManageBarang;
 use App\Http\Controllers\Admin\ManageKategori;
 use App\Http\Controllers\Admin\ManageLemari;
@@ -11,6 +12,7 @@ use App\Http\Controllers\Admin\ManageUser;
 use App\Http\Controllers\Auth\ChangePasswordController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordRecoveryController;
+// use App\Http\Controllers\GeoLocationAccessController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\User\BerandaController;
 use App\Http\Controllers\User\PeminjamanController;
@@ -32,8 +34,22 @@ Route::post('/login', [LoginController::class, 'login'])
     ->name('login');
 Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
+// Geolocation routes are temporarily disabled; retain these as notes for reactivation.
+// Route::middleware('auth')->group(function () {
+//     Route::get('/location/verify', [GeoLocationAccessController::class, 'verify'])
+//         ->name('location.verify');
+//     Route::post('/location/check', [GeoLocationAccessController::class, 'check'])
+//         ->middleware('throttle:30,1')
+//         ->name('location.check');
+// });
+
 // ASVS V8.2: Enforce authentication and allowed admin roles at the server-side route boundary.
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'permission:admin-panel'])->group(function () {
+    // Temporarily disabled geolocation settings; keep for later reactivation.
+    // Route::middleware('permission:geo-location.manage')->group(function () {
+    //     Route::get('/geo-location', [GeoLocationController::class, 'index'])->name('geo-location.index');
+    //     Route::post('/geo-location', [GeoLocationController::class, 'store'])->name('geo-location.store');
+    // });
     Route::get('/', DashboardController::class)->name('dashboard');
     Route::redirect('/dashboard', '/admin', 302)->name('dashboard.legacy');
     Route::get('/detail-notifications', [NotificationController::class, 'index'])
@@ -139,7 +155,6 @@ Route::prefix('user')->name('user.')->middleware(['auth', 'can:access-user-porta
     Route::get('/ajukan-peminjaman', [BerandaController::class, 'apply'])->name('apply');
     Route::get('/riwayat', [BerandaController::class, 'history'])->name('history');
     Route::get('/barang/detail', [BerandaController::class, 'detail'])->name('barang.detail');
-    Route::get('/cart/items', [BerandaController::class, 'cartItems'])->name('cart.items');
 
     Route::post('/peminjaman', [PeminjamanController::class, 'store'])
         ->middleware('throttle:10,1')
@@ -149,14 +164,21 @@ Route::prefix('user')->name('user.')->middleware(['auth', 'can:access-user-porta
         ->name('peminjaman.cancel');
 });
 
+// ASVS 8.2.1/8.2.2: Limit read-only stock refresh to authenticated borrowers; loan actions remain geo-fenced.
+Route::get('/user/cart/items', [BerandaController::class, 'cartItems'])
+    ->middleware(['auth', 'can:access-user-portal'])
+    ->name('user.cart.items');
+
 Route::middleware(['auth', MustChangePassword::class])->group(function () {
     Route::get('/change-password', [ChangePasswordController::class, 'index'])->name('password.change');
     Route::put('/change-password', [ChangePasswordController::class, 'update'])->name('password.update');
 });
 
+// ASVS 8.2.1/8.2.2: Keep count polling authenticated and scoped to the current user.
+Route::middleware('auth')->get('/notifications/count', [NotificationController::class, 'count'])
+    ->name('notifications.count');
+
 Route::middleware('auth')->group(function () {
-    Route::get('/notifications/count', [NotificationController::class, 'count'])
-        ->name('notifications.count');
     Route::post('/notifications/read', [NotificationController::class, 'read'])
         ->name('notifications.read');
     Route::get('/notifications/detail', [NotificationController::class, 'index'])

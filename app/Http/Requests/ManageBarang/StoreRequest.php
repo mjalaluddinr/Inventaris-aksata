@@ -56,8 +56,13 @@ class StoreRequest extends FormRequest
                 'string',
                 Rule::exists('kategori', 'kategori_id')->where(fn ($query) => $query->whereNull('deleted_at')),
             ],
-            // ASVS 2.2.1/2.2.2: Reject duplicate item names at the server boundary.
-            'nama_barang' => ['required', 'string', 'max:150', Rule::unique('barang', 'nama_barang')],
+            // ASVS 2.2.1/2.2.2: Only active inventory names are unique at the server boundary.
+            'nama_barang' => [
+                'required',
+                'string',
+                'max:150',
+                Rule::unique('barang', 'nama_barang')->whereNull('deleted_at'),
+            ],
             'satuan' => ['required', Rule::in(['PCS', 'METER', 'UNIT', 'BUAH', 'ROLL', 'SET'])],
             'stok_total' => ['required', 'integer', 'min:0'],
             'stok_tersedia' => ['required', 'integer', 'min:0', 'lte:stok_total'],
@@ -168,7 +173,7 @@ class StoreRequest extends FormRequest
             'kategori_id.required' => 'Kategori wajib dipilih.',
             'kategori_id.exists' => 'Kategori tidak ditemukan atau sudah tidak aktif.',
             'nama_barang.required' => 'Nama barang wajib diisi.',
-            'nama_barang.unique' => 'Nama barang sudah digunakan.',
+            'nama_barang.unique' => 'Nama barang sudah digunakan oleh barang yang masih aktif.',
             'satuan.required' => 'Satuan wajib diisi.',
             'stok_total.required' => 'Jumlah barang wajib diisi.',
             'stok_tersedia.required' => 'Stok tersedia wajib diisi.',

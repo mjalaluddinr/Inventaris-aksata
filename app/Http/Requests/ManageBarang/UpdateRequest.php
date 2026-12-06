@@ -30,7 +30,9 @@ class UpdateRequest extends FormRequest
         if ($this->input('barang_form') === 'edit') {
             $barang = $this->route('barang');
             if ($barang instanceof Barang && $this->input('nama_barang') !== $barang->nama_barang) {
-                $namaBarangRules[] = Rule::unique('barang', 'nama_barang')->ignore($barang);
+                $namaBarangRules[] = Rule::unique('barang', 'nama_barang')
+                    ->whereNull('deleted_at')
+                    ->ignore($barang);
             }
         }
 
@@ -178,7 +180,7 @@ class UpdateRequest extends FormRequest
             'kategori_id.required' => 'Kategori wajib dipilih.',
             'kategori_id.exists' => 'Kategori tidak ditemukan atau sudah tidak aktif.',
             'nama_barang.required' => 'Nama barang wajib diisi.',
-            'nama_barang.unique' => 'Nama barang sudah digunakan.',
+            'nama_barang.unique' => 'Nama barang sudah digunakan oleh barang yang masih aktif.',
             'satuan.required' => 'Satuan wajib diisi.',
             'stok_total.required' => 'Jumlah barang wajib diisi.',
             'stok_tersedia.required' => 'Stok tersedia wajib diisi.',

@@ -200,14 +200,14 @@
 
         <div x-ref="loanList" :aria-busy="loanListLoading" :class="loanListLoading ? 'opacity-60' : ''">
           @fragment('loan-list')
-            <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <nav class="flex flex-wrap gap-2" aria-label="Status peminjaman">
                 @foreach ([
           'pending' => 'Menunggu Konfirmasi',
           'borrowed' => 'Dipinjam',
           'history' => 'Riwayat Selesai',
       ] as $tab => $label)
-                  <a href="{{ route('admin.peminjaman', ['tab' => $tab, 'year' => $year]) }}"
+                  <a href="{{ route('admin.peminjaman', ['tab' => $tab, 'year' => $year, 'search' => $search !== '' ? $search : null]) }}"
                     @if ($activeTab === $tab) aria-current="page" @endif
                     class="inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold shadow-sm transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#008b7a] sm:text-sm {{ $activeTab === $tab ? 'border-[#00c99c] bg-[#00d69f] text-[#003f38]' : 'border-[#9ccfc4] bg-white text-[#153c36] hover:bg-[#effbf7]' }}">
                     {{ $label }}
@@ -215,11 +215,28 @@
                 @endforeach
               </nav>
 
-              <button type="button" @click="openScanner()"
-                class="inline-flex items-center justify-center gap-2 rounded-lg bg-[#00d69f] px-4 py-2.5 text-sm font-bold text-[#003f38] shadow-sm transition hover:bg-[#36e9b3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#008b7a]">
-                <iconify-icon icon="mdi:qrcode-scan" class="text-lg" aria-hidden="true"></iconify-icon>
-                Scan QR
-              </button>
+              <div class="flex w-full min-w-0 flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:items-center">
+                <form method="GET" action="{{ route('admin.peminjaman') }}" role="search"
+                  class="w-full sm:w-72" @submit.prevent="searchLoanList($event)">
+                  <input type="hidden" name="tab" value="{{ $activeTab }}">
+                  <input type="hidden" name="year" value="{{ $year }}">
+                  <label for="admin-loan-search" class="relative block w-full">
+                    <span class="sr-only">Cari peminjaman</span>
+                    <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
+                      <iconify-icon icon="mdi:magnify" width="17" aria-hidden="true"></iconify-icon>
+                    </span>
+                    <input id="admin-loan-search" data-loan-search x-ref="loanSearchInput" type="search"
+                      name="search" value="{{ $search }}" maxlength="100" autocomplete="off"
+                      placeholder="Cari Peminjaman..." @input.debounce.300ms="searchLoanList($event)"
+                      class="w-full rounded-lg border border-slate-300 bg-transparent py-2 pl-9 pr-3 text-sm leading-5 text-slate-800 shadow-sm placeholder:text-slate-400 focus:border-[#08A9D6] focus:outline-none focus:ring-2 focus:ring-[#08A9D6]/20">
+                  </label>
+                </form>
+                <button type="button" @click="openScanner()"
+                  class="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 self-end rounded-lg bg-[#00d69f] px-4 py-2.5 text-sm font-bold text-[#003f38] shadow-sm transition hover:bg-[#36e9b3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#008b7a] sm:self-auto">
+                  <iconify-icon icon="mdi:qrcode-scan" class="text-lg" aria-hidden="true"></iconify-icon>
+                  Scan QR
+                </button>
+              </div>
             </div>
 
             <section class="overflow-hidden rounded-xl border border-[#b8d4cd] bg-white shadow-sm"
@@ -697,7 +714,7 @@
                                 </template>
                               </div>
                             @elseif ($activeTab === 'borrowed')
-                              <div x-data="{ returnOpen: false }">
+                              <div x-data="{ returnOpen: @js($activeTab === 'borrowed' && ($returnId ?? null) === $loan->peminjaman_id) }">
                                 <button type="button" @click="returnOpen = true"
                                   class="whitespace-nowrap rounded-md border border-[#00a88f] px-2.5 py-1.5 text-left text-[10px] font-semibold text-[#007f70] transition hover:bg-[#e6f8f3]">Proses
                                   Pengembalian</button>
@@ -850,8 +867,13 @@
                         default => 'Riwayat Selesai',
                     };
                   @endphp
-                  <p class="mt-2 text-sm font-bold text-slate-800">Belum ada data pada tab {{ $emptyTabLabel }} ini.</p>
-                  <p class="mt-1 text-xs text-slate-500">Peminjaman akan muncul di sini saat statusnya berubah.</p>
+                  @if ($search !== '')
+                    <p class="mt-2 text-sm font-bold text-slate-800">Tidak ada hasil untuk "{{ $search }}".</p>
+                    <p class="mt-1 text-xs text-slate-500">Coba kata kunci kode, peminjam, barang, keperluan, status, atau tanggal.</p>
+                  @else
+                    <p class="mt-2 text-sm font-bold text-slate-800">Belum ada data pada tab {{ $emptyTabLabel }} ini.</p>
+                    <p class="mt-1 text-xs text-slate-500">Peminjaman akan muncul di sini saat statusnya berubah.</p>
+                  @endif
                 </div>
               @endif
             </section>

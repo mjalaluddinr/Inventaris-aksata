@@ -88,7 +88,8 @@
       width: max-content;
       pointer-events: none;
       user-select: none;
-      color: rgb(69 178 165 / 68%);
+      color: #45b2a5;
+      -webkit-text-fill-color: #45b2a5;
       background: linear-gradient(115deg, rgb(120 239 197 / 82%), rgb(48 157 147 / 82%) 48%, rgb(101 225 191 / 82%));
       background-clip: text;
       -webkit-background-clip: text;
@@ -244,13 +245,14 @@
       .login-mobile-watermark {
         position: absolute;
         top: 50%;
-        left: calc(50% - 12mm);
+        left: calc(50% - 12.5mm);
         z-index: 0;
         display: block;
         width: calc(100vw - 30mm);
         pointer-events: none;
         user-select: none;
-        color: transparent;
+        color: #45b2a5;
+        -webkit-text-fill-color: #45b2a5;
         background: linear-gradient(115deg, rgb(120 239 197 / 82%), rgb(48 157 147 / 82%) 48%, rgb(101 225 191 / 82%));
         background-clip: text;
         -webkit-background-clip: text;
@@ -847,6 +849,7 @@
         event.preventDefault();
         if (loginTransitionStarted || loginBtn.disabled) return;
 
+        let safeResponseErrorMessage = null;
         loginBtn.disabled = true;
         loginBtn.setAttribute('aria-busy', 'true');
         loginSpinner.classList.remove('hidden');
@@ -876,7 +879,13 @@
               Object.values(responseData.errors).flat() : [];
             const firstValidationError = validationErrors.find((message) => typeof message === 'string');
 
-            throw new Error(firstValidationError || responseData.message || 'Login gagal. Silakan coba lagi.');
+            if (response.status === 422) {
+              // ASVS 16.5.1: Keep credential failures generic to avoid revealing account state.
+              safeResponseErrorMessage = firstValidationError || responseData.message ||
+                'Username atau password salah. Periksa kembali lalu coba lagi.';
+            }
+
+            throw new Error(safeResponseErrorMessage || responseData.message || 'Login gagal. Silakan coba lagi.');
           }
 
           if (typeof responseData.redirect_url !== 'string') {
@@ -964,9 +973,9 @@
           loginSpinner.classList.add('hidden');
           loginFeedback.textContent = error instanceof TypeError ?
             'Koneksi ke server terputus. Periksa jaringan, lalu coba lagi.' :
-            error instanceof Error && error.message ===
-            'Layanan login sedang tidak tersedia. Silakan coba lagi nanti.' ?
-            error.message : 'Login gagal. Silakan coba lagi.';
+            safeResponseErrorMessage ||
+            (error instanceof Error && error.message === 'Layanan login sedang tidak tersedia. Silakan coba lagi nanti.' ?
+              error.message : 'Login gagal. Silakan coba lagi.');
           loginFeedback.classList.remove('hidden');
           loginFeedback.focus();
         }
