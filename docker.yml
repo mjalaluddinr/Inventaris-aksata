@@ -22,12 +22,17 @@ services:
       REDIS_PORT: 6379
       TRUSTED_PROXIES: "${TRUSTED_PROXIES:?Set TRUSTED_PROXIES in .env}"
     depends_on:
-      db:
-        condition: service_healthy
       redis:
+        condition: service_healthy
+      db:
         condition: service_healthy
     volumes:
       - storage_data:/app/storage
+    networks:
+      default: {}
+      proxy:
+        aliases:
+          - inventaris-app
 
   redis:
     image: redis:7-alpine
@@ -62,6 +67,11 @@ services:
       retries: 10
 
 volumes:
-  mysqldata:
   redisdata:
   storage_data:
+  mysqldata:
+
+networks:
+  proxy:
+    external: true
+    name: nginx-proxy-manager_default

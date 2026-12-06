@@ -19,9 +19,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Test, Lint, and Build Assets
+  testing:
+    name: Testing
     runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4.13
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: inventaris_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    env:
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: inventaris_test
+      DB_USERNAME: root
+      DB_PASSWORD: root
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -30,7 +50,7 @@ jobs:
         uses: shivammathur/setup-php@v2
         with:
           php-version: "8.4"
-          extensions: bcmath, ctype, fileinfo, gd, mbstring, pdo_sqlite, sqlite3, zip
+          extensions: bcmath, ctype, fileinfo, gd, mbstring, pdo_mysql, pdo_sqlite, sqlite3, zip
           coverage: none
 
       - name: Cache Composer dependencies
@@ -67,97 +87,68 @@ jobs:
       - name: Run Laravel tests
         run: php artisan test --compact
 
-  container-check:
-    name: Validate Docker image build
-    needs: test
+      - name: Validate Docker image build
+        run: docker build --tag inventaris-app:test .
+
+  deploy:
+    name: Deploy
+    needs: testing
     if: >-
-      github.event_name == 'pull_request' ||
-      (github.ref != format('refs/heads/{0}', github.event.repository.default_branch) &&
-      !startsWith(github.ref, 'refs/tags/'))
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
+      - name: Configure SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          : "${DEPLOY_SSH_KEY:?Add DEPLOY_SSH_KEY to repository Actions secrets}"
+          : "${DEPLOY_KNOWN_HOSTS:?Add DEPLOY_KNOWN_HOSTS to repository Actions secrets}"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+      - name: Update Docker Compose deployment
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          : "${DEPLOY_HOST:?Add DEPLOY_HOST to repository Actions secrets}"
+          : "${DEPLOY_USER:?Add DEPLOY_USER to repository Actions secrets}"
+          ssh -i ~/.ssh/id_ed25519 \
+            -o BatchMode=yes \
+            -o StrictHostKeyChecking=yes \
+            "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd /mnt/data/project/inventrack && git pull --ff-only origin main && docker compose -f docker.yml config -q && docker compose -f docker.yml up -d --build"
 
-      - name: Set image name
-        id: image
-        shell: bash
-        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-
-      - name: Generate image metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ steps.image.outputs.name }}
-          tags: |
-            type=ref,event=branch
-            type=ref,event=pr
-            type=sha,prefix=sha-
-
-      - name: Build Docker image without publishing
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: false
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-  publish-container:
-    name: Publish image to GitHub Container Registry
-    needs: test
-    if: >-
-      github.event_name != 'pull_request' &&
-      (github.ref == format('refs/heads/{0}', github.event.repository.default_branch) ||
-      startsWith(github.ref, 'refs/tags/'))
+  done:
+    name: Beres
+    if: always()
+    needs:
+      - testing
+      - deploy
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
+      - name: Report pipeline result
+        env:
+          TESTING_RESULT: ${{ needs.testing.result }}
+          DEPLOY_RESULT: ${{ needs.deploy.result }}
+        run: |
+          if [ "$TESTING_RESULT" != "success" ]; then
+            echo "Testing did not pass: $TESTING_RESULT"
+            exit 1
+          fi
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+          if [ "$DEPLOY_RESULT" = "failure" ] || [ "$DEPLOY_RESULT" = "cancelled" ]; then
+            echo "Deployment did not complete: $DEPLOY_RESULT"
+            exit 1
+          fi
 
-      - name: Set image name
-        id: image
-        shell: bash
-        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
-
-      - name: Generate image metadata
-        id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ steps.image.outputs.name }}
-          tags: |
-            type=ref,event=branch
-            type=ref,event=tag
-            type=sha,prefix=sha-
-            type=raw,value=latest,enable={{is_default_branch}}
-
-      # ASVS V13.3: use GitHub's short-lived workflow token, not a stored registry password.
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
-
-      # ASVS V15.2: PRs are validation-only; only the default branch and version tags publish.
-      - name: Build and publish Docker image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          if [ "$DEPLOY_RESULT" = "success" ]; then
+            echo "Testing and deployment completed."
+          else
+            echo "Testing completed; deployment was skipped for this event."
+          fi
