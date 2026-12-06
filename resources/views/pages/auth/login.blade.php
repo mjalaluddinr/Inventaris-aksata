@@ -27,7 +27,7 @@
       }
     }
 
-    w @keyframes login-device-float {
+    @keyframes login-device-float {
 
       0%,
       100% {
@@ -43,11 +43,13 @@
 
       0%,
       100% {
-        transform: translate3d(0, 0, 0) scale(1);
+        transform: scale(1.08);
+        opacity: 1;
       }
 
       50% {
-        transform: translate3d(12px, -10px, 0) scale(1.04);
+        transform: scale(0.88);
+        opacity: 0.9;
       }
     }
 
@@ -61,7 +63,7 @@
 
       50% {
         transform: translate(-50%, -50%) scale(0.88);
-        opacity: 0.78;
+        opacity: 0.9;
       }
     }
 
@@ -86,17 +88,17 @@
       width: max-content;
       pointer-events: none;
       user-select: none;
-      color: transparent;
-      background: linear-gradient(115deg, rgb(255 255 255 / 20%), rgb(255 255 255 / 4%) 48%, rgb(255 255 255 / 16%));
+      color: rgb(69 178 165 / 68%);
+      background: linear-gradient(115deg, rgb(120 239 197 / 82%), rgb(48 157 147 / 82%) 48%, rgb(101 225 191 / 82%));
       background-clip: text;
       -webkit-background-clip: text;
-      -webkit-text-stroke: 1px rgb(255 255 255 / 27%);
+      -webkit-text-stroke: 1.25px rgb(194 247 226 / 52%);
       filter: drop-shadow(0 4px 8.8px rgb(0 56 90 / 22%));
       font-size: calc(clamp(7.5rem, 16vw, 14rem) + 2px);
       font-weight: 700;
       letter-spacing: -0.09em;
       line-height: calc(0.72em + 5px);
-      animation: login-light-drift 12s ease-in-out infinite;
+      animation: login-light-drift 9s cubic-bezier(0.45, 0, 0.25, 1) infinite;
     }
 
     .login-hero-copy {
@@ -155,20 +157,30 @@
     }
 
     @media (max-width: 1023px) {
+      html {
+        width: 100%;
+        overflow-x: clip;
+      }
+
       body {
         height: auto;
+        width: 100%;
+        max-width: 100%;
         min-height: 100dvh;
         padding: 0;
-        overflow-x: hidden;
+        overflow-x: clip;
         overflow-y: auto;
-        background: #005760;
+        background: #006b70;
       }
 
       .login-page {
         display: block;
+        width: 100%;
+        max-width: 100%;
         height: auto;
         min-height: 100dvh;
-        overflow: visible;
+        overflow-x: clip;
+        overflow-y: visible;
         border-radius: 0;
         box-shadow: none;
         background: #006b70;
@@ -204,6 +216,8 @@
         position: relative;
         inset: auto;
         z-index: 1;
+        width: 100%;
+        max-width: 100%;
         flex-direction: column;
         height: auto;
         min-height: 100dvh;
@@ -218,7 +232,7 @@
         position: relative;
         isolation: isolate;
         display: flex;
-        width: 100vw;
+        width: 100%;
         flex: 0 0 auto;
         flex-direction: column;
         align-items: center;
@@ -230,22 +244,22 @@
       .login-mobile-watermark {
         position: absolute;
         top: 50%;
-        left: 50%;
+        left: calc(50% - 12mm);
         z-index: 0;
         display: block;
         width: calc(100vw - 30mm);
         pointer-events: none;
         user-select: none;
         color: transparent;
-        background: linear-gradient(115deg, rgb(255 255 255 / 20%), rgb(255 255 255 / 4%) 48%, rgb(255 255 255 / 16%));
+        background: linear-gradient(115deg, rgb(120 239 197 / 82%), rgb(48 157 147 / 82%) 48%, rgb(101 225 191 / 82%));
         background-clip: text;
         -webkit-background-clip: text;
-        -webkit-text-stroke: 1px rgb(255 255 255 / 27%);
+        -webkit-text-stroke: 1px rgb(194 247 226 / 42%);
         filter: drop-shadow(0 4px 8px rgb(0 56 90 / 22%));
         font-size: clamp(3.5rem, 30vw, 11rem);
         font-weight: 700;
         letter-spacing: -0.09em;
-        line-height: 0.72em;
+        line-height: calc(0.72em + 1mm);
         text-align: left;
         animation: login-mobile-watermark-drift 9s cubic-bezier(0.45, 0, 0.25, 1) infinite;
       }
@@ -276,6 +290,7 @@
         border: 0;
         border-radius: 0;
         background: transparent;
+        transform: translateX(0.3rem);
       }
 
       .login-mobile-brand-mark img {
