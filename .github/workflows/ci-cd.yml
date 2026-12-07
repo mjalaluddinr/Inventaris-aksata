@@ -118,7 +118,8 @@ jobs:
         run: |
           : "${DEPLOY_HOST:?Add DEPLOY_HOST to repository Actions secrets}"
           : "${DEPLOY_USER:?Add DEPLOY_USER to repository Actions secrets}"
-          ssh -i ~/.ssh/id_ed25519 \
+          ssh -p 49218 \
+            -i ~/.ssh/id_ed25519 \
             -o BatchMode=yes \
             -o StrictHostKeyChecking=yes \
             "$DEPLOY_USER@$DEPLOY_HOST" \
